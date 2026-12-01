@@ -11,6 +11,28 @@ James 0.4.0 is not ready to be called a public beta, release candidate or
 production-ready release, and this page explains exactly why and what would
 change that.
 
+**Evidence update (2026-12-01):** The [Windows ARM64 desktop rehearsal](VALIDATION.md#windows-arm64-desktop-rehearsal-2026-12-01)
+adds a physical-device test of the current x64 package under emulation:
+assisted setup, real local chat, same-version retention, unreadable-session
+recovery, synthetic Team data deletion, and silent uninstall. This does not
+re-score the dated assessment or close the broad beta gate. It did not cover
+native x64 Windows, unaided onboarding, or physical macOS and Linux.
+
+**Next public beta gate:** On each platform the beta will name, have a
+first-time tester install an exact checksum-pinned candidate, connect a
+supported model, get a first reply, Stop, restart, upgrade from the published
+preview, and uninstall. Verify recovery and both interactive retention
+choices with disposable data. Record failures rather than treating skipped
+tests as passes. Verify any advertised Windows input controls against a
+disposable target before making them part of the beta promise.
+
+**Production gate:** After the beta checks, complete the release candidate
+scenarios below, verify Authenticode and Developer ID/notarization on the
+distributed downloads, record a real screen-reader pass on each platform,
+and complete the independent security review and end-user study. Use the
+existing [installer signing workflow](INSTALLER.md#signing); never put signing
+credentials in the repository.
+
 ## How the score works
 
 Each category has criteria. A criterion scores:
