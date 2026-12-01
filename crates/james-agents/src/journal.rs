@@ -8,6 +8,12 @@
 //! `journal.jsonl.torn-<n>` and the journal continues from the last complete
 //! record. Any other damage refuses to open, so a broken history is never
 //! silently continued. Each append is flushed to disk before it returns.
+//!
+//! An append that fails (a full disk, say) cuts the file back to its last
+//! complete record before reporting the error, so the next record is never
+//! written after a fragment. If even that fails, the journal accepts no more
+//! records until it is reopened, which sets the fragment aside. A record
+//! whose flush failed may still be found complete when the journal reopens.
 
 use crate::Generation;
 use crate::canonical::{self, sha256_hex};
@@ -116,9 +122,54 @@ pub struct OpenReport {
     pub torn_tail: Option<PathBuf>,
 }
 
+/// The file operations behind one record. A trait so that a test can make
+/// the disk fail part-way through a record; the journal file on disk is the
+/// only real one.
+trait RecordFile: Send + Sync {
+    /// Appends `bytes` and flushes them to disk.
+    fn append(&mut self, bytes: &[u8]) -> io::Result<()>;
+    /// Cuts the file back to its first `len` bytes and flushes that.
+    fn truncate(&mut self, len: u64) -> io::Result<()>;
+}
+
+/// The journal file on disk.
+struct DiskFile {
+    path: PathBuf,
+    file: File,
+}
+
+impl DiskFile {
+    fn open(path: &Path) -> io::Result<Self> {
+        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        Ok(Self {
+            path: path.to_owned(),
+            file,
+        })
+    }
+}
+
+impl RecordFile for DiskFile {
+    fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.file.write_all(bytes)?;
+        self.file.sync_data()
+    }
+
+    fn truncate(&mut self, len: u64) -> io::Result<()> {
+        // A handle opened only to append cannot shorten the file on Windows.
+        let file = OpenOptions::new().write(true).open(&self.path)?;
+        file.set_len(len)?;
+        file.sync_all()
+    }
+}
+
 pub struct Journal {
     path: PathBuf,
-    file: Option<File>,
+    file: Option<Box<dyn RecordFile>>,
+    /// Bytes of the file that hold complete records.
+    len: u64,
+    /// Why no more records are accepted: a failed write left a fragment
+    /// that could not be taken back.
+    broken: Option<String>,
     events: Vec<Event>,
 }
 
@@ -138,6 +189,8 @@ impl Journal {
         Self {
             path: PathBuf::new(),
             file: None,
+            len: 0,
+            broken: None,
             events: Vec::new(),
         }
     }
@@ -201,11 +254,13 @@ impl Journal {
             events.push(event);
         }
         report.records = events.len();
-        let file = OpenOptions::new().create(true).append(true).open(path)?;
+        let file = DiskFile::open(path)?;
         Ok((
             Self {
                 path: path.to_owned(),
-                file: Some(file),
+                file: Some(Box::new(file)),
+                len: complete as u64,
+                broken: None,
                 events,
             },
             report,
@@ -226,6 +281,9 @@ impl Journal {
 
     /// Seals, writes and flushes one record, then returns it.
     pub fn append(&mut self, draft: Draft<'_>) -> Result<&Event, JournalError> {
+        if let Some(reason) = &self.broken {
+            return Err(JournalError::Io(io::Error::other(reason.clone())));
+        }
         let mut body = Map::new();
         body.insert("schema".into(), EVENT_SCHEMA.into());
         body.insert("system".into(), SYSTEM.into());
@@ -260,8 +318,19 @@ impl Journal {
         if let Some(file) = self.file.as_mut() {
             let mut bytes = line.into_bytes();
             bytes.push(b'\n');
-            file.write_all(&bytes)?;
-            file.sync_data()?;
+            if let Err(error) = file.append(&bytes) {
+                // Whatever part of the record reached the file must go: the
+                // next record would follow the fragment on the same line, and
+                // the journal would refuse to open from then on.
+                if let Err(undo) = file.truncate(self.len) {
+                    self.broken = Some(format!(
+                        "a record could not be written ({error}) or taken back ({undo}); \
+                         no more records are accepted until the team is reopened"
+                    ));
+                }
+                return Err(error.into());
+            }
+            self.len += bytes.len() as u64;
         }
         let event = Event::from_value(&sealed).expect("a record this journal sealed parses");
         self.events.push(event);
@@ -291,4 +360,116 @@ impl Journal {
 /// SHA-256 of text, for naming content without storing it.
 pub fn text_digest(text: &str) -> String {
     sha256_hex(text.as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("james-agents-journal-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir.join("journal.jsonl")
+    }
+
+    fn draft(kind: &str) -> Draft<'_> {
+        Draft {
+            at: 1_794_830_400_000,
+            actor: "host",
+            kind,
+            task_id: None,
+            generation: Generation::Host,
+            data: json!({}),
+        }
+    }
+
+    fn kinds(journal: &Journal) -> Vec<&str> {
+        journal.events().iter().map(|e| e.kind.as_str()).collect()
+    }
+
+    /// The journal file, made to fail part-way through its next record.
+    struct FailingDisk {
+        disk: DiskFile,
+        /// How much of the next record reaches the disk before it fails.
+        written: Option<usize>,
+        /// Whether taking the fragment back fails as well.
+        undo_fails: bool,
+    }
+
+    impl RecordFile for FailingDisk {
+        fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+            match self.written.take() {
+                Some(n) => {
+                    self.disk.append(&bytes[..n.min(bytes.len())])?;
+                    Err(io::Error::other("no space left on device"))
+                }
+                None => self.disk.append(bytes),
+            }
+        }
+
+        fn truncate(&mut self, len: u64) -> io::Result<()> {
+            if self.undo_fails {
+                return Err(io::Error::other("still no space"));
+            }
+            self.disk.truncate(len)
+        }
+    }
+
+    fn failing(path: &Path, written: usize, undo_fails: bool) -> Box<dyn RecordFile> {
+        Box::new(FailingDisk {
+            disk: DiskFile::open(path).unwrap(),
+            written: Some(written),
+            undo_fails,
+        })
+    }
+
+    #[test]
+    fn a_record_that_fails_part_way_is_taken_back_and_the_journal_goes_on() {
+        // A few bytes, most of a record, and all of it with the flush failing.
+        for (case, written) in [1, 40, usize::MAX].into_iter().enumerate() {
+            let path = scratch(&format!("partial-{case}"));
+            let (mut journal, _) = Journal::open(&path).unwrap();
+            journal.append(draft("first")).unwrap();
+            drop(journal);
+            // Reopened, so the failure lands after records it did not write.
+            let (mut journal, _) = Journal::open(&path).unwrap();
+            journal.file = Some(failing(&path, written, false));
+            assert!(journal.append(draft("lost")).is_err());
+            journal.append(draft("second")).unwrap();
+            assert_eq!(kinds(&journal), ["first", "second"]);
+            drop(journal);
+
+            let (reopened, report) = Journal::open(&path).unwrap();
+            assert_eq!(report.torn_tail, None, "nothing was left to set aside");
+            assert_eq!(kinds(&reopened), ["first", "second"], "case {case}");
+            let _ = fs::remove_dir_all(path.parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn a_fragment_that_cannot_be_taken_back_stops_new_records_until_reopened() {
+        let path = scratch("stuck");
+        let (mut journal, _) = Journal::open(&path).unwrap();
+        journal.append(draft("first")).unwrap();
+        journal.file = Some(failing(&path, 40, true));
+        assert!(journal.append(draft("lost")).is_err());
+        assert!(
+            journal.append(draft("refused")).is_err(),
+            "nothing is written after a fragment that stayed in the file"
+        );
+        assert_eq!(kinds(&journal), ["first"]);
+        drop(journal);
+
+        let (mut reopened, report) = Journal::open(&path).unwrap();
+        assert!(
+            report.torn_tail.is_some(),
+            "reopening sets the fragment aside"
+        );
+        assert_eq!(kinds(&reopened), ["first"]);
+        reopened.append(draft("after reopening")).unwrap();
+        assert_eq!(kinds(&reopened), ["first", "after reopening"]);
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
 }
