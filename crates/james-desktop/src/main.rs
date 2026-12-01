@@ -38,7 +38,7 @@ use james_models::{
 use james_platform::{Action, Cancellation, Key, ReviewedAction, Screenshot};
 use session::{Preferences, SavedSession, Setup, SetupStep};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         mpsc::{self, Receiver, Sender, TryRecvError},
@@ -247,6 +247,25 @@ fn app_icon() -> Option<egui::IconData> {
         height: image.height(),
         rgba: image.into_raw(),
     })
+}
+/// What the person is told when the saved session could not be read as it
+/// was: what was restored, and where the untouched original is.
+fn unreadable_notice(notice: &session::Unreadable, session: &Path) -> String {
+    let what = if notice.recovered {
+        "James couldn't read all of its saved conversations and settings, perhaps because another version of James saved them. Everything that could be read was restored; the rest is back to its defaults."
+    } else {
+        "James couldn't read its saved conversations and settings, so it started fresh."
+    };
+    match &notice.kept {
+        Ok(copy) => format!(
+            "{what} The original file was kept, unchanged: {}",
+            copy.display()
+        ),
+        Err(error) => format!(
+            "{what} A copy of the original could not be kept ({error}). It is still at {} until James next saves.",
+            session.display()
+        ),
+    }
 }
 /// This version's release notes when a different version last saved the
 /// session: shown once after an upgrade, never on a first run.
@@ -836,6 +855,8 @@ struct JamesApp {
     save_error: Option<String>,
     /// An internal error report from an earlier run, until the user dismisses it.
     crash_report: Option<PathBuf>,
+    /// The saved session could not be read as it was, until the user dismisses it.
+    session_notice: Option<session::Unreadable>,
     /// This version's release notes, shown once after an upgrade until dismissed.
     whats_new: Option<String>,
     show_shortcuts: bool,
@@ -850,7 +871,10 @@ impl Default for JamesApp {
 }
 impl JamesApp {
     fn new(session: PathBuf) -> Self {
-        let saved = session::load(&session);
+        let session::Loaded {
+            session: saved,
+            unreadable: session_notice,
+        } = session::load(&session);
         let recovery = review::read_intent(&session::intent_path(&session));
         let voice_config = james_platform::VoiceConfig {
             whisper_program: optional_path(&saved.whisper_program),
@@ -979,6 +1003,7 @@ impl JamesApp {
             keep_history: saved.keep_history,
             save_error: None,
             crash_report,
+            session_notice,
             whats_new,
             show_shortcuts: false,
             confirm_clear: false,
@@ -1807,6 +1832,8 @@ impl JamesApp {
     /// Deletes everything James saved except an unresolved action record,
     /// and returns to first-run setup.
     fn delete_all_data(&mut self) {
+        // The Team's worker holds its journal open; it must let go first.
+        self.team.stop();
         match session::delete_all(&self.session) {
             Ok(_) => {
                 self.overlay.close();
@@ -1841,6 +1868,7 @@ impl JamesApp {
                 self.file_name.clear();
                 self.file_instruction.clear();
                 self.crash_report = None;
+                self.session_notice = None;
                 self.model.clear();
                 self.model_info = None;
                 self.available_models.clear();
@@ -1859,9 +1887,9 @@ impl JamesApp {
                 self.save_error = None;
                 self.page = Page::Chat;
                 self.info(if self.recovery.needs_check() {
-                    "Your conversations, settings and crash report were deleted. The record of the last approved action stays until you confirm you checked it."
+                    "Your conversations, settings, the Team's tasks and notes, and crash report were deleted. The record of the last approved action stays until you confirm you checked it."
                 } else {
-                    "Your conversations, settings and crash report were deleted from this computer."
+                    "Your conversations, settings, the Team's tasks and notes, and crash report were deleted from this computer."
                 });
             }
             Err(e) => self.fail(e),
@@ -3501,7 +3529,7 @@ impl JamesApp {
         if self.confirm_delete {
             let modal = egui::Modal::new(egui::Id::new("confirm-delete")).show(ctx, |ui| {
                 ui.heading("Delete everything James saved?");
-                ui.label("This deletes your conversations, settings and any crash report from this computer, and starts setup again. Your model app and its models are not touched.");
+                ui.label("This deletes your conversations, settings, the Team's tasks and notes, and any crash report from this computer, and starts setup again. Your model app and its models are not touched.");
                 if self.recovery.needs_check() {
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
@@ -3620,6 +3648,19 @@ impl JamesApp {
                     }
                 });
             });
+        }
+        if let Some(notice) = &self.session_notice {
+            let text = unreadable_notice(notice, &self.session);
+            let mut dismiss = false;
+            egui::TopBottomPanel::top("unreadable-session").show(ctx, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(ui.visuals().warn_fg_color, text);
+                    dismiss = ui.button("Dismiss this notice").clicked();
+                });
+            });
+            if dismiss {
+                self.session_notice = None;
+            }
         }
         self.sidebar(ctx);
         let in_setup = self.page == Page::Chat && !self.setup_done();

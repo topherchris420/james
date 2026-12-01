@@ -224,8 +224,44 @@ fn a_partial_reply_at_the_message_limit_survives_saving_and_restart() {
     let reply = &app.messages[1];
     assert!(reply.content.len() <= session::MAX_MESSAGE_BYTES);
     assert!(reply.content.contains("Message shortened"));
-    assert_eq!(session::load(&path).messages, app.messages);
+    assert_eq!(session::load(&path).session.messages, app.messages);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn the_unreadable_session_notice_says_what_was_restored_and_where_the_original_is() {
+    let session = Path::new("/data/session.json");
+    let restored = unreadable_notice(
+        &session::Unreadable {
+            kept: Ok(PathBuf::from("/data/session.unreadable-1.json")),
+            recovered: true,
+        },
+        session,
+    );
+    assert!(
+        restored.contains("Everything that could be read was restored"),
+        "{restored}"
+    );
+    assert!(
+        restored.ends_with("kept, unchanged: /data/session.unreadable-1.json"),
+        "{restored}"
+    );
+    let not_kept = unreadable_notice(
+        &session::Unreadable {
+            kept: Err("disk full".into()),
+            recovered: false,
+        },
+        session,
+    );
+    assert!(not_kept.contains("started fresh"), "{not_kept}");
+    assert!(
+        not_kept.contains("could not be kept (disk full)"),
+        "{not_kept}"
+    );
+    assert!(
+        not_kept.contains("/data/session.json until James next saves"),
+        "{not_kept}"
+    );
 }
 
 #[test]

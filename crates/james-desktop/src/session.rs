@@ -251,6 +251,11 @@ pub fn crash_report_path(session: &Path) -> PathBuf {
     session.with_file_name("crash.log")
 }
 
+/// Where the Team keeps its journal and stored text.
+pub fn team_dir(session: &Path) -> PathBuf {
+    session.with_file_name("team")
+}
+
 /// Keeps only well-formed, bounded conversation turns, newest last.
 pub fn bounded(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
     let mut bytes = 0;
@@ -279,10 +284,33 @@ pub fn bounded(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
     kept
 }
 
-/// Reads the saved session. A missing, oversized or unreadable file starts
-/// fresh rather than failing. Files written by older versions with looser
-/// permissions are tightened on the way in.
-pub fn load(path: &Path) -> SavedSession {
+/// What [`load`] read.
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    pub session: SavedSession,
+    /// Set when a saved file existed but could not be read as it was.
+    pub unreadable: Option<Unreadable>,
+}
+
+/// A saved session that could not be read as it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    /// Where the original file was kept, unchanged, or why it could not be.
+    pub kept: Result<PathBuf, String>,
+    /// Whether any settings or conversations were restored from it.
+    pub recovered: bool,
+}
+
+/// Reads the saved session. A missing or empty file starts fresh.
+///
+/// A file that cannot be read as it is (damaged, oversized, or saved by a
+/// version of James with a value this one does not know) is never left to be
+/// overwritten by the next save: it is set aside unchanged as
+/// `session.unreadable-<n>.json`, every top-level setting that still reads
+/// on its own is restored and saved at once, and the result says so for the
+/// person to see. Files written by older versions with looser permissions
+/// are tightened on the way in.
+pub fn load(path: &Path) -> Loaded {
     if let Some(parent) = path.parent() {
         let _ = tighten(parent, true);
     }
@@ -293,14 +321,133 @@ pub fn load(path: &Path) -> SavedSession {
     ] {
         let _ = tighten(&file, false);
     }
-    let mut saved: SavedSession = std::fs::metadata(path)
-        .ok()
-        .filter(|m| m.len() <= MAX_SESSION_BYTES)
-        .and_then(|_| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default();
-    enforce_history(&mut saved);
-    saved
+    let bytes = match std::fs::metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Loaded {
+                session: SavedSession::default(),
+                unreadable: None,
+            };
+        }
+        // Nothing to lose; the next save replaces it.
+        Ok(meta) if meta.len() == 0 => {
+            return Loaded {
+                session: SavedSession::default(),
+                unreadable: None,
+            };
+        }
+        Ok(meta) if meta.len() > MAX_SESSION_BYTES => None,
+        _ => std::fs::read(path).ok(),
+    };
+    if let Some(Ok(mut saved)) = bytes.as_deref().map(serde_json::from_slice::<SavedSession>) {
+        enforce_history(&mut saved);
+        return Loaded {
+            session: saved,
+            unreadable: None,
+        };
+    }
+    let salvaged = bytes.as_deref().and_then(salvage);
+    let recovered = salvaged.is_some();
+    let kept = set_aside(path, bytes.as_deref());
+    let mut session = salvaged.unwrap_or_default();
+    enforce_history(&mut session);
+    if recovered && kept.is_ok() {
+        // The original is safe beside it; a restart keeps what was recovered.
+        let _ = save(path, &session);
+    }
+    Loaded {
+        session,
+        unreadable: Some(Unreadable { kept, recovered }),
+    }
+}
+
+/// Restores every top-level setting of an unreadable session that still
+/// reads on its own, each checked against the defaults for the rest, so a
+/// value this version does not know costs only that value. `None` when
+/// nothing could be restored.
+fn salvage(bytes: &[u8]) -> Option<SavedSession> {
+    use serde_json::{Map, Value};
+    let Value::Object(found) = serde_json::from_slice(bytes).ok()? else {
+        return None;
+    };
+    let Value::Object(mut merged) = serde_json::to_value(SavedSession::default()).ok()? else {
+        return None;
+    };
+    let mut recovered = false;
+    for (name, value) in found {
+        if !merged.contains_key(&name) {
+            continue;
+        }
+        let alone = Value::Object(Map::from_iter([(name.clone(), value.clone())]));
+        if serde_json::from_value::<SavedSession>(alone).is_ok() {
+            merged.insert(name, value);
+            recovered = true;
+        }
+    }
+    if !recovered {
+        return None;
+    }
+    serde_json::from_value(Value::Object(merged)).ok()
+}
+
+/// The name kept copies of unreadable session files start with.
+fn unreadable_prefix(session: &Path) -> String {
+    let stem = session
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("session");
+    format!("{stem}.unreadable-")
+}
+
+/// Moves an unreadable session file to the first free
+/// `session.unreadable-<n>.json` beside it, or, where renaming is refused,
+/// writes a copy of the bytes that were read.
+fn set_aside(path: &Path, bytes: Option<&[u8]>) -> Result<PathBuf, String> {
+    let prefix = unreadable_prefix(path);
+    let copy = (1_u32..)
+        .map(|n| path.with_file_name(format!("{prefix}{n}.json")))
+        .find(|candidate| std::fs::symlink_metadata(candidate).is_err())
+        .ok_or("no free name for a copy")?;
+    match std::fs::rename(path, &copy) {
+        Ok(()) => {
+            sync_dir(path.parent().unwrap_or(Path::new("")));
+            Ok(copy)
+        }
+        // Windows refuses to rename a file another program has open, but
+        // a copy can still be written.
+        Err(rename) => match bytes {
+            Some(bytes) => write_private(&copy, bytes)
+                .map(|()| copy)
+                .map_err(|e| e.to_string()),
+            None => Err(rename.to_string()),
+        },
+    }
+}
+
+/// Copies of unreadable session files kept beside `session`.
+fn unreadable_copies(session: &Path) -> Vec<PathBuf> {
+    let prefix = unreadable_prefix(session);
+    let dir = session
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut copies: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.strip_prefix(&prefix))
+                .and_then(|rest| rest.strip_suffix(".json"))
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .map(|entry| entry.path())
+        .collect();
+    copies.sort();
+    copies
 }
 
 /// Writes the session atomically (temporary file, then rename) with
@@ -420,7 +567,9 @@ pub fn sync_dir(dir: &Path) {
     let _ = dir;
 }
 
-/// Deletes the conversation, settings and crash report. An unresolved action
+/// Deletes the conversation, settings, crash report, any kept copies of
+/// unreadable session files and the Team's folder. Stop the Team first: on
+/// Windows a journal it holds open cannot be deleted. An unresolved action
 /// record is deliberately kept: it is removed only when the person confirms
 /// they checked the target. Returns what was removed.
 pub fn delete_all(session: &Path) -> Result<Vec<PathBuf>, String> {
@@ -431,12 +580,22 @@ pub fn delete_all(session: &Path) -> Result<Vec<PathBuf>, String> {
         session.to_path_buf(),
         PathBuf::from(temp),
         crash_report_path(session),
-    ] {
+    ]
+    .into_iter()
+    .chain(unreadable_copies(session))
+    {
         match std::fs::remove_file(&path) {
             Ok(()) => removed.push(path),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(format!("Could not delete {}: {e}", path.display())),
         }
+    }
+    // Removes a link named `team` itself, never what it points to.
+    let team = team_dir(session);
+    match std::fs::remove_dir_all(&team) {
+        Ok(()) => removed.push(team),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Could not delete {}: {e}", team.display())),
     }
     if let Some(parent) = session.parent() {
         sync_dir(parent);
@@ -589,7 +748,7 @@ mod tests {
             ..SavedSession::default()
         };
         save(&path, &session).unwrap();
-        let loaded = load(&path);
+        let loaded = load(&path).session;
         assert_eq!(loaded.provider, LocalProvider::Ollama);
         assert_eq!(loaded.messages, session.messages);
         assert_eq!(loaded.archives, session.archives);
@@ -611,12 +770,12 @@ mod tests {
         );
         let on_disk = std::fs::read_to_string(&path).unwrap();
         assert!(!on_disk.contains("An earlier question"));
-        let loaded = load(&path);
+        let loaded = load(&path).session;
         assert!(loaded.messages.is_empty());
         assert!(loaded.archives.is_empty());
         // Enforce the same rule while loading a file whose writer kept text.
         std::fs::write(&path, serde_json::to_vec(&unsaved).unwrap()).unwrap();
-        let loaded = load(&path);
+        let loaded = load(&path).session;
         assert!(loaded.messages.is_empty());
         assert!(loaded.archives.is_empty());
         let _ = std::fs::remove_dir_all(dir);
@@ -655,7 +814,7 @@ mod tests {
         };
         save(&path, &saved).unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() <= MAX_SESSION_BYTES);
-        let loaded = load(&path);
+        let loaded = load(&path).session;
         assert_eq!(loaded.model, saved.model);
         assert!(!loaded.messages.is_empty());
         assert!(loaded.messages.len() < saved.messages.len());
@@ -686,7 +845,7 @@ mod tests {
         };
         save(&path, &saved).unwrap();
         assert!(std::fs::metadata(&path).unwrap().len() <= MAX_SESSION_BYTES);
-        let loaded = load(&path);
+        let loaded = load(&path).session;
         assert_eq!(loaded.model, saved.model);
         assert_eq!(loaded.messages, saved.messages);
         assert!(!loaded.archives.is_empty());
@@ -706,7 +865,7 @@ mod tests {
                 <= MAX_HISTORY_BYTES
         );
         save(&path, &loaded).unwrap();
-        let restored = load(&path);
+        let restored = load(&path).session;
         assert_eq!(restored.archives, loaded.archives);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -767,6 +926,146 @@ mod tests {
         assert!(intent_path(&session).exists());
         // Nothing left to delete is not an error.
         assert!(delete_all(&session).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Puts bytes where the session file goes, as another version of James,
+    /// a hand edit or a damaged disk might have left them.
+    fn write_raw(path: &Path, bytes: &[u8]) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn an_unreadable_session_is_kept_unchanged_instead_of_being_overwritten() {
+        let dir = scratch_dir("unreadable");
+        let path = dir.join("session.json");
+        let original = br#"{"model": "qwen", "messages": [{"role": "user", "content": "A question I want back"#;
+        write_raw(&path, original);
+
+        let loaded = load(&path);
+        assert_eq!(loaded.session.model, "", "nothing could be read");
+        let unreadable = loaded.unreadable.expect("the person is told");
+        assert!(!unreadable.recovered);
+        let kept = unreadable.kept.expect("the original is kept");
+        assert_eq!(kept, dir.join("session.unreadable-1.json"));
+        assert_eq!(std::fs::read(&kept).unwrap(), original);
+
+        // Saving the fresh session never replaces the kept copy.
+        save(&path, &SavedSession::default()).unwrap();
+        assert_eq!(std::fs::read(&kept).unwrap(), original);
+        assert!(load(&path).unreadable.is_none(), "a readable file is quiet");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_later_unreadable_session_never_replaces_an_earlier_kept_copy() {
+        let dir = scratch_dir("unreadable-twice");
+        let path = dir.join("session.json");
+        write_raw(&path, b"first damaged file");
+        let first = load(&path).unreadable.unwrap().kept.unwrap();
+        write_raw(&path, b"second damaged file");
+        let second = load(&path).unreadable.unwrap().kept.unwrap();
+        assert_eq!(second, dir.join("session.unreadable-2.json"));
+        assert_eq!(std::fs::read(&first).unwrap(), b"first damaged file");
+        assert_eq!(std::fs::read(&second).unwrap(), b"second damaged file");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_session_from_another_version_keeps_every_setting_that_still_reads() {
+        let dir = scratch_dir("other-version");
+        let path = dir.join("session.json");
+        // A later James may know a model app this one does not.
+        let original = br#"{
+            "port": 11434,
+            "provider": "a_model_app_from_the_future",
+            "model": "gemma3:4b",
+            "messages": [{"role": "user", "content": "An earlier question"}],
+            "a_setting_from_the_future": true
+        }"#;
+        write_raw(&path, original);
+
+        let loaded = load(&path);
+        assert_eq!(loaded.session.port, 11434);
+        assert_eq!(loaded.session.model, "gemma3:4b");
+        assert_eq!(
+            loaded.session.messages,
+            vec![ChatMessage::new("user", "An earlier question")]
+        );
+        assert_eq!(
+            loaded.session.provider,
+            LocalProvider::LmStudio,
+            "only the value this version cannot read falls back to its default"
+        );
+        let unreadable = loaded.unreadable.expect("the person is told");
+        assert!(unreadable.recovered);
+        assert_eq!(std::fs::read(unreadable.kept.unwrap()).unwrap(), original);
+
+        // What was recovered is saved at once, so it survives a restart.
+        let reopened = load(&path);
+        assert!(reopened.unreadable.is_none());
+        assert_eq!(reopened.session.model, "gemma3:4b");
+        assert_eq!(reopened.session.messages, loaded.session.messages);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_oversized_session_is_kept_aside_unread() {
+        let dir = scratch_dir("oversized-file");
+        let path = dir.join("session.json");
+        let original = vec![b' '; MAX_SESSION_BYTES as usize + 1];
+        write_raw(&path, &original);
+        let unreadable = load(&path).unreadable.expect("the person is told");
+        assert!(!unreadable.recovered);
+        assert_eq!(std::fs::read(unreadable.kept.unwrap()).unwrap(), original);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_missing_or_empty_session_starts_fresh_without_a_notice() {
+        let dir = scratch_dir("fresh");
+        let path = dir.join("session.json");
+        assert!(load(&path).unreadable.is_none());
+        write_raw(&path, b"");
+        assert!(load(&path).unreadable.is_none());
+        assert!(
+            !dir.join("session.unreadable-1.json").exists(),
+            "an empty file holds nothing to keep"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn delete_all_also_removes_the_teams_journal_and_stored_text() {
+        let dir = scratch_dir("delete-team");
+        let session = dir.join("session.json");
+        save(&session, &SavedSession::default()).unwrap();
+        let team = team_dir(&session);
+        assert_eq!(team, dir.join("team"));
+        std::fs::create_dir_all(team.join("blobs")).unwrap();
+        std::fs::write(team.join("journal.jsonl"), b"{}\n").unwrap();
+        std::fs::write(team.join("blobs").join("ab12"), b"a private note").unwrap();
+        delete_all(&session).unwrap();
+        assert!(!team.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn delete_all_also_removes_kept_copies_of_unreadable_sessions() {
+        let dir = scratch_dir("delete-kept");
+        let session = dir.join("session.json");
+        write_raw(
+            &session,
+            b"{\"messages\": [\"private text in a damaged file\"",
+        );
+        let kept = load(&session).unreadable.unwrap().kept.unwrap();
+        save(&session, &SavedSession::default()).unwrap();
+        // Something else that happens to share the folder stays.
+        write_raw(&dir.join("session.unreadable-notes.txt"), b"not James's");
+        delete_all(&session).unwrap();
+        assert!(!kept.exists() && !session.exists());
+        assert!(dir.join("session.unreadable-notes.txt").exists());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

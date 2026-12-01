@@ -292,6 +292,8 @@ on Windows, `~/.james` on macOS and Linux.
 | `session.json` | Settings, setup progress and, if you keep history, the conversation | You change or delete it |
 | `action-intent.json` | The last approved action, including any text to type, and its outcome | You confirm you checked the app |
 | `crash.log` | Version, system, thread, error location and backtrace; no conversation text | You delete it from Conversation |
+| `team/` | The Team's journal, notes and proposed file contents ([TEAM.md](TEAM.md#data)) | You delete all James data |
+| `session.unreadable-<n>.json` | Only after James could not read `session.json`: the original, unchanged | You delete it or all James data |
 
 On macOS and Linux the folder is owner-only (0700) and its files 0600,
 written atomically; older installs are tightened on first launch. On
@@ -302,8 +304,15 @@ encrypted**; full-disk encryption protects them if the computer is lost.
 **Settings → Privacy and your data** shows this list and the folder.
 **Keep my conversations on this computer** can be turned off, which removes
 the saved copy. **Clear conversation…** and **Delete all James data…** ask
-first; deleting everything keeps an unresolved action record until you have
-checked it. Deleting is not secure erasure.
+first; deleting everything also removes the Team's folder and keeps an
+unresolved action record until you have checked it. Deleting is not secure
+erasure.
+
+If `session.json` cannot be read (damaged, or saved by a version of James
+with a setting this one does not know), James does not overwrite it. It
+moves the file aside unchanged as `session.unreadable-<n>.json`, restores
+every setting that still reads on its own, saves that, and says so above
+every page until you dismiss the notice.
 
 Screenshots are never saved by James. Where a system tool needs a file
 (macOS and Linux capture, whisper.cpp), it lives in a private temporary
