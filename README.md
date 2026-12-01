@@ -149,7 +149,7 @@ Windows typing Undo, when offered, expires after ten minutes and attempts backsp
 
 ## A team at your side
 
-*Unreleased; not in preview.5.* Open **Team** (Ctrl+7), choose a workspace folder, and give a task to the Coordinator. It can hand parts to the Researcher (reads and quotes files), the Writer (drafts and proposes files) and the Reviewer (has James check every `[path:line]` citation). Each assistant uses the model you chose in Settings; every reply must be one action from a closed list, and James's own code decides whether it is allowed.
+*New in preview.6.* Open **Team** (Ctrl+7), choose a workspace folder, and give a task to the Coordinator. It can hand parts to the Researcher (reads and quotes files), the Writer (drafts and proposes files) and the Reviewer (has James check every `[path:line]` citation). Each assistant uses the model you chose in Settings; every reply must be one action from a closed list, and James's own code decides whether it is allowed.
 
 | You stay in control | How |
 | --- | --- |
@@ -165,7 +165,7 @@ Try it without a model server: `cargo run -p james-agents --example team_demo --
 
 Connect James to a locally running [R.A.I.N. Lab](https://github.com/topherchris420/lop-nur-twin) — **Recursive Architecture for Intelligent Nexus** — to inspect research status and evidence labels. The view separates observed activity, simulations, replay status, and hypotheses. Sharing a Lab snapshot with ordinary chat requires opt-in and preview; guidance and action proposals do not receive it.
 
-*Unreleased:* when the Lab's operator turns on its optional `agent-interop/v1` interface, paste the read token on the Lab page to load **sealed evidence** from completed experiments. James recomputes each record's SHA-256 under the [shared specification](docs/interop/agent-interop-v1/README.md) and shows the claims, runs, challenges, limits and provenance; a record that does not match is refused. With a separate proposal token you can send one proposal after reviewing its exact text and digest; the Lab only queues it for its operator and authorizes nothing. Tokens are never saved. [Interop details](docs/LAB.md#optional-evidence-interface-agent-interopv1).
+*New in preview.6:* when the Lab's operator turns on its optional `agent-interop/v1` interface, paste the read token on the Lab page to load **sealed evidence** from completed experiments. James recomputes each record's SHA-256 under the [shared specification](docs/interop/agent-interop-v1/README.md) and shows the claims, runs, challenges, limits and provenance; a record that does not match is refused. With a separate proposal token you can send one proposal after reviewing its exact text and digest; the Lab only queues it for its operator and authorizes nothing. Tokens are never saved. [Interop details](docs/LAB.md#optional-evidence-interface-agent-interopv1).
 
 An optional [Shepherd wallboard](docs/SHEPHERD.md) shows activity from a self-hosted local coding-agent hub. James reads the feed; it does not start agents or grant them control. Agent messages remain unverified assertions, and live-hub validation is pending.
 
@@ -226,7 +226,7 @@ The smaller library crates retain Rust 1.85 support. The Team's journal is an ap
 | **Automated tests** | Application contracts, parsing, review/refusal paths, and headless GUI behavior on the tested commit and runner |
 | **Still to validate** | Physical Windows/macOS use, real approved input into target apps, microphone workflows, screen readers, live Shepherd, and independent security assurance |
 
-A green badge is a regression-check result, not a guarantee of model accuracy or everyday desktop reliability. The dated readiness assessment is an earlier release baseline; it is not a new score for preview.5.
+A green badge is a regression-check result, not a guarantee of model accuracy or everyday desktop reliability. The dated readiness assessment is an earlier release baseline; it is not a new score for preview.6.
 
 [Validation ledger](docs/VALIDATION.md) · [Readiness assessment](docs/END_USER_READINESS.md) · [Platform matrix](docs/PLATFORM_SUPPORT.md) · [Acceptance scenarios](docs/ACCEPTANCE_TESTS.md)
 
