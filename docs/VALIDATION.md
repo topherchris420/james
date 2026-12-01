@@ -5,6 +5,31 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Windows ARM64 desktop rehearsal (2026-12-01)
+
+**Candidate:** main commit `c8929f6aea6df3643e37d788d7d3babdb7de4363`,
+[Desktop CI run 46735184165](https://github.com/topherchris420/james/actions/runs/46735184165).
+Verified Windows installer SHA-256:
+`91527035c8d65b38d4d2dc6543ea871802a887be0ccecc8c5516e795583f7bf8`.
+This was a physical Windows ARM64 desktop running the x64 package under
+emulation, not a native x64 test. The app and data used separate disposable
+directories. No existing James data, user documents, or credentials were used.
+
+| Run | Observed |
+| --- | --- |
+| Per-user package and guided setup | The verified installer returned success. The installed executable matched the CI portable binary. The app opened at step 1, found a running local Ollama server and completed setup after the optional reply test was skipped. Both the setup and chat Stop controls returned the UI from a pending generation. |
+| Local answer | The existing CPU-only 9B model was still thinking when canceled. A separate loopback Ollama instance running `gemma3:270m` returned `4` to a synthetic arithmetic prompt in the actual application. The provider was preconfigured for this second run: not a complete clean-install-to-answer test, not a model quality benchmark. |
+| Restart and package replacement | A synthetic conversation opened in the published preview.6 and again after over-installing the candidate. The installer left the session bytes unchanged. Both binaries identify as preview.6; this is same-version retention, not a version migration or rollback test. |
+| Recovery | With an incompatible synthetic setting, the updated app displayed a recovery notice, preserved the original file with a matching SHA-256, defaulted only the invalid field and reopened the synthetic chat. |
+| Delete all | After opening Team, the app's confirmation explained its scope. Delete all returned to Welcome and removed the active synthetic session, original recovery copy and Team directory. The separate test profile was unchanged. |
+| Uninstall | The silent uninstaller removed the executable and the registered installation; the separate test profile remained byte-identical. Default data was absent throughout. The interactive keep/delete choice was not exercised. |
+
+The installer was unsigned. This was an assisted run with a verified local
+download and command-line installation, so SmartScreen and unaided setup
+are not covered. The exercise did not cover screen-reader output, capture
+or approved desktop input, crash or power-loss recovery, a live Team task,
+native x64 Windows, or other operating systems. No release was created.
+
 ## Floating octopus (2026-11-21)
 
 The native Linux binary ran on an X11 virtual display. The toolbar opened the
