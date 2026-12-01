@@ -1328,6 +1328,7 @@ fn privacy(app: &mut JamesApp, ui: &mut egui::Ui) {
                 ("Screenshots", "Memory only. Never saved by James."),
                 ("Microphone audio", "Deleted right after it becomes text. Never leaves this computer."),
                 ("Crash reports", "crash.log, no conversation text, never sent anywhere."),
+                ("The Team", "The team folder: its tasks, notes, model replies and proposed files. Not encrypted."),
             ] {
                 ui.label(RichText::new(what).strong());
                 ui.label(how);

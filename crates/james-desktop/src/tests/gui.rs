@@ -493,7 +493,7 @@ fn conversation_controls_copy_messages_and_confirm_a_fresh_start() {
     assert!(app.messages.is_empty() && app.draft.is_empty());
     assert!(app.screen.is_none() && !app.attach_screen && !app.lab.include);
     assert!(app.pending.is_none() && app.action_text.is_empty());
-    let saved = session::load(&app.session);
+    let saved = session::load(&app.session).session;
     assert!(saved.messages.is_empty());
     assert_eq!(saved.archives.len(), 1);
     assert_eq!(saved.archives[0].title, "How should I test this?");
@@ -539,7 +539,7 @@ fn history_opens_a_saved_chat_and_deletes_only_after_confirmation() {
     assert!(h.state().draft.is_empty());
     assert_eq!(h.state().archives.len(), 1);
     assert_eq!(h.state().archives[0].messages, current);
-    let saved = session::load(&h.state().session);
+    let saved = session::load(&h.state().session).session;
     assert_eq!(saved.messages, older);
     assert_eq!(saved.archives[0].messages, current);
 
@@ -548,7 +548,7 @@ fn history_opens_a_saved_chat_and_deletes_only_after_confirmation() {
     h.get_by_label("Delete").click();
     frames(&mut h, 2);
     assert_eq!(h.state().archives.len(), 1, "a delete click only asks");
-    assert_eq!(session::load(&h.state().session).archives.len(), 1);
+    assert_eq!(session::load(&h.state().session).session.archives.len(), 1);
     h.get_by_label("Keep conversation").click();
     frames(&mut h, 2);
     assert_eq!(h.state().archives.len(), 1);
@@ -558,7 +558,7 @@ fn history_opens_a_saved_chat_and_deletes_only_after_confirmation() {
     frames(&mut h, 2);
     assert!(h.state().archives.is_empty());
     assert_eq!(h.state().messages, older, "the resumed chat stays current");
-    let saved = session::load(&h.state().session);
+    let saved = session::load(&h.state().session).session;
     assert!(saved.archives.is_empty());
     assert_eq!(saved.messages, older);
 }
@@ -637,7 +637,7 @@ fn save_failures_stay_visible_and_can_be_retried() {
     assert!(h.state().save_error.is_none());
     assert!(h.query_by_label("Retry saving").is_none());
     assert_eq!(
-        session::load(&h.state().session).messages,
+        session::load(&h.state().session).session.messages,
         h.state().messages
     );
     let _ = std::fs::remove_dir_all(dir);
@@ -721,7 +721,7 @@ fn release_notes_appear_once_after_an_upgrade() {
     frames(&mut h, 2);
     assert!(h.state().whats_new.is_none());
     assert!(h.query_by_label("Got it").is_none());
-    let saved = session::load(&path);
+    let saved = session::load(&path).session;
     assert_eq!(saved.last_version, env!("CARGO_PKG_VERSION"));
     // The next start is not an upgrade.
     assert!(JamesApp::new(path).whats_new.is_none());
@@ -778,6 +778,64 @@ fn deleting_everything_asks_first_and_keeps_an_unchecked_action_record() {
 }
 
 #[test]
+fn deleting_everything_stops_the_team_and_removes_its_journal_and_notes() {
+    let mut app = james(Some("gemma3:4b"));
+    app.page = Page::Team;
+    let team = session::team_dir(&app.session);
+    let mut h = harness(app);
+    wait_until(&mut h, "the team opens", |app| app.team.snapshot.is_some());
+    assert!(team.join("journal.jsonl").exists());
+    h.press_key_modifiers(egui::Modifiers::COMMAND, egui::Key::Num5);
+    frames(&mut h, 2);
+    assert!(
+        h.query_by_label_contains("The team folder:").is_some(),
+        "Privacy lists what the Team keeps"
+    );
+    h.get_by_label("Delete all James data…").click();
+    frames(&mut h, 2);
+    assert!(
+        h.query_by_label_contains("the Team's tasks and notes")
+            .is_some()
+    );
+    h.get_by_label("Delete my James data").click();
+    frames(&mut h, 2);
+    assert!(
+        !team.exists(),
+        "the team's journal and stored text are deleted too"
+    );
+    assert!(
+        !h.state().team.started(),
+        "the team was stopped before its files were removed"
+    );
+}
+
+#[test]
+fn an_unreadable_session_is_explained_and_its_original_kept() {
+    let dir = session::scratch_dir("gui-unreadable");
+    let path = dir.join("session.json");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(&path, b"{ damaged").unwrap();
+    let mut h = harness(JamesApp::new(path));
+    let kept = dir.join("session.unreadable-1.json");
+    assert!(
+        h.query_by_label_contains("couldn't read its saved conversations and settings")
+            .is_some(),
+        "the notice shows even while setup starts again"
+    );
+    assert!(
+        h.query_by_label_contains(&kept.display().to_string())
+            .is_some()
+    );
+    h.get_by_label("Dismiss this notice").click();
+    frames(&mut h, 2);
+    assert!(
+        h.query_by_label_contains("couldn't read its saved")
+            .is_none()
+    );
+    assert_eq!(std::fs::read(&kept).unwrap(), b"{ damaged");
+}
+
+#[test]
 fn turning_off_history_removes_current_and_archived_text_from_disk() {
     let mut app = james(Some("gemma3:4b"));
     app.messages
@@ -796,7 +854,7 @@ fn turning_off_history_removes_current_and_archived_text_from_disk() {
     let saved = std::fs::read_to_string(&h.state().session).unwrap();
     assert!(!saved.contains("keep this private"));
     assert!(!saved.contains("an older private conversation"));
-    let loaded = session::load(&h.state().session);
+    let loaded = session::load(&h.state().session).session;
     assert!(loaded.messages.is_empty() && loaded.archives.is_empty());
     // Still on screen until James closes.
     assert_eq!(h.state().messages.len(), 1);
@@ -1449,17 +1507,27 @@ fn reminders_save_only_after_opt_in_and_can_be_removed_from_disk() {
     h.run_steps(2);
     h.get_by_label("Add reminder").click();
     h.run_steps(2);
-    assert!(session::load(&h.state().session).reminders.is_empty());
+    assert!(
+        session::load(&h.state().session)
+            .session
+            .reminders
+            .is_empty()
+    );
     h.get_by_label("Save reminders on this computer").click();
     h.run_steps(2);
-    let saved = session::load(&h.state().session);
+    let saved = session::load(&h.state().session).session;
     assert!(saved.remember_reminders);
     assert_eq!(saved.reminders[0].text, "Local reminder");
     let restored = JamesApp::new(h.state().session.clone());
     assert_eq!(restored.floating.saved_reminders().1, saved.reminders);
     h.get_by_label("Save reminders on this computer").click();
     h.run_steps(2);
-    assert!(session::load(&h.state().session).reminders.is_empty());
+    assert!(
+        session::load(&h.state().session)
+            .session
+            .reminders
+            .is_empty()
+    );
     assert!(
         !std::fs::read_to_string(&h.state().session)
             .unwrap()
@@ -1487,6 +1555,7 @@ fn shortcut_changes_validate_active_conflicts_and_persist() {
     assert!(app.shortcut_config_error.is_none());
     assert_eq!(
         session::load(&app.session)
+            .session
             .preferences
             .shortcut_chords
             .talk

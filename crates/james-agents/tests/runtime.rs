@@ -746,6 +746,46 @@ fn a_local_model_server_drives_a_task_end_to_end() {
 }
 
 #[test]
+fn closing_the_cancel_signal_cuts_the_call_in_flight_and_every_later_one() {
+    // A model server that accepts connections and never answers.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming().flatten() {
+            held.push(stream);
+        }
+    });
+    let mut local = LocalModel::new(james_models::LocalProvider::Ollama, port, "silent").unwrap();
+    let mut rt = Runtime::in_memory(None, T0).unwrap();
+    let t = rt.submit("Answer.", "researcher", T0).unwrap();
+    let signal = rt.cancel_signal();
+    let closer = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        signal.close();
+    });
+    let started = std::time::Instant::now();
+    assert_eq!(
+        rt.step(&mut local, T0 + 1).unwrap(),
+        StepOutcome::Cancelled(t.clone())
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "the call is cut, not left to time out"
+    );
+    closer.join().unwrap();
+    // Nothing is recorded for a shutdown: the task is as a restart finds it.
+    assert_eq!(rt.state().tasks[&t].state, TaskState::Running);
+    // A call that starts after closing is cut as soon as it connects.
+    let started = std::time::Instant::now();
+    assert_eq!(
+        rt.step(&mut local, T0 + 2).unwrap(),
+        StepOutcome::Cancelled(t)
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(20));
+}
+
+#[test]
 fn capabilities_cannot_be_granted_by_an_agent() {
     // A model that asks for a capability it lacks gets a refusal, and the
     // profile it acts under is unchanged.

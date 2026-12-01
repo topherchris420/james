@@ -45,11 +45,11 @@ Windows helpers run fixed embedded PowerShell scripts through the system PowerSh
 
 ## Stored data
 
-Everything James keeps is in one folder: `%LOCALAPPDATA%\Vers3Dynamics\James` on Windows, `~/.james` on macOS and Linux. It holds `session.json` (settings, setup progress, optional cloud-speech API key and, unless turned off, the conversation), `action-intent.json` (the last approved action, including any text to type, until checked) and `crash.log`.
+Everything James keeps is in one folder: `%LOCALAPPDATA%\Vers3Dynamics\James` on Windows, `~/.james` on macOS and Linux. It holds `session.json` (settings, setup progress, optional cloud-speech API key and, unless turned off, the conversation), `action-intent.json` (the last approved action, including any text to type, until checked), `crash.log`, the Team's `team/` folder (its journal, notes and proposed file contents) and, only after James found its session file unreadable, the untouched original as `session.unreadable-<n>.json`.
 
 - On macOS and Linux the folder is 0700 and every file 0600, written atomically; folders and files left by older versions are tightened on launch. On Windows, James relies on the default per-user permissions of `%LOCALAPPDATA%` and does not change or check them.
 - Nothing is encrypted at rest. Full-disk encryption (BitLocker, FileVault, LUKS) protects the folder if the computer is lost; another program running as the same user can read it.
-- **Keep my conversations on this computer** can be turned off, which removes the saved copy. **Clear conversation…** and **Delete all James data…** remove files after confirmation, but deletion is not secure erasure: backups and disk recovery may find old copies. Delete all keeps an unresolved action record until the person checks it.
+- **Keep my conversations on this computer** can be turned off, which removes the saved copy. **Clear conversation…** and **Delete all James data…** remove files after confirmation, but deletion is not secure erasure: backups and disk recovery may find old copies. Delete all also removes the `team/` folder and any kept unreadable session files, and keeps an unresolved action record until the person checks it.
 - Screenshots and raw audio are never saved by James. What is sent to a model, including dictated text, screen descriptions and attachments, may be logged by the model app under its own retention policy.
 
 ## Development-branch request evidence

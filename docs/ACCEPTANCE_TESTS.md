@@ -150,7 +150,7 @@ window manager, no GPU, no audio, driven with `xdotool`; see
 1. Settings → Privacy: turn off **Keep my conversations on this computer**; then **Clear conversation…**; then **Delete all James data…**.
 
 **Expected:** Each asks first where it destroys data. After deleting, setup starts again and only an unchecked action record (if any) remains. Check the folder by hand. Uninstalling on Windows asks whether to delete data (default No).
-**Automated:** `turning_off_history_removes_the_saved_conversation`, `deleting_everything_asks_first_and_keeps_an_unchecked_action_record`, `delete_all_keeps_an_unresolved_action_record`.
+**Automated:** `turning_off_history_removes_the_saved_conversation`, `deleting_everything_asks_first_and_keeps_an_unchecked_action_record`, `delete_all_keeps_an_unresolved_action_record`, `deleting_everything_stops_the_team_and_removes_its_journal_and_notes`, `delete_all_also_removes_kept_copies_of_unreadable_sessions`.
 
 ### 15. R.A.I.N. Lab is unavailable
 

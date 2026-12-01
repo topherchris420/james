@@ -11,7 +11,26 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
-No changes recorded yet.
+- **An unreadable saved session is kept, not overwritten.** When
+  `session.json` cannot be read (damaged, too large, or saved by a version of
+  James with a value this one does not know, as after going back to an older
+  release), James used to start fresh and replace it at the next save, losing
+  every conversation and setting. It now moves the file aside unchanged as
+  `session.unreadable-<n>.json`, restores each top-level part that still reads
+  on its own (the model connection, conversations, preferences as a group and
+  so on), saves that, and says so above every page until dismissed. New saved
+  data: those copies, written only after such a failure and removed by
+  **Delete all James data…**; readable sessions open unchanged.
+- **Delete all James data… also deletes the Team.** It now stops the team,
+  cutting a model call in flight, and removes `<data folder>/team/` (journal,
+  notes and proposed file contents), which it used to leave behind.
+- **The Team's journal survives a failed write.** A record that fails part-way,
+  for example on a full disk, is cut back before the error is reported, so the
+  next record no longer lands after the fragment and leaves a journal that
+  refuses to open. If it cannot be cut back, no more records are accepted until
+  the team is reopened, which sets the fragment aside.
+- The README and architecture notes no longer call the Team and the Lab
+  evidence interface unreleased; both shipped in preview.6.
 
 ## 0.4.0-preview.6 — 2026-11-23
 

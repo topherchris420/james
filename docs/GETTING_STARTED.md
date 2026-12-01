@@ -243,6 +243,15 @@ If James cannot save your conversation or settings, a warning stays above
 every page until saving succeeds. Check free disk space and that your
 account can write to James's data folder, then choose **Retry saving**.
 
+If James cannot read what it saved last time (the file was damaged, or a
+different version of James saved a setting this one does not know), it says
+so above every page. It restores everything it can read and keeps the
+original file, unchanged, in its data folder as
+`session.unreadable-1.json`. To get the rest back, close James, rename that
+file to `session.json` and open the version of James that saved it. The copy
+holds your conversations and settings, so keep it private; **Delete all James
+data…** removes it too.
+
 | James says | What to do |
 | --- | --- |
 | *No model server answered on this computer* | Make sure LM Studio or Ollama is open with its server started, then press **Find my model server** again. If your model app uses an unusual port, set it in **Settings**. |
@@ -283,9 +292,9 @@ account can write to James's data folder, then choose **Retry saving**.
   - turn off **Keep my conversations on this computer** (they then disappear
     when you close James);
   - **Clear conversation…**;
-  - **Delete all James data…**, which removes conversations, settings and crash
-    reports and starts setup again. A record of an approved action you haven't
-    checked yet is kept until you check it.
+  - **Delete all James data…**, which removes conversations, settings, the
+    Team's tasks and notes, and crash reports, and starts setup again. A record
+    of an approved action you haven't checked yet is kept until you check it.
 - **Screenshots** are never saved by James. A screenshot is sent to your model
   only when you attach it or press **Guide me**.
 - **Microphone audio** is used only while you use Talk or Dictate and is deleted

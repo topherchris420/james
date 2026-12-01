@@ -53,6 +53,8 @@ struct CancelInner {
     current: Mutex<Option<(String, AbortHandle)>>,
     current_task: Mutex<Option<String>>,
     aborted: AtomicBool,
+    /// Set by [`CancelSignal::close`]: every call from then on is cut.
+    closed: AtomicBool,
 }
 
 impl CancelSignal {
@@ -98,7 +100,8 @@ impl CancelSignal {
     }
 
     pub(crate) fn begin(&self, task_id: &str) {
-        self.inner.aborted.store(false, Ordering::SeqCst);
+        let closed = self.inner.closed.load(Ordering::SeqCst);
+        self.inner.aborted.store(closed, Ordering::SeqCst);
         *self
             .inner
             .current_task
@@ -115,6 +118,23 @@ impl CancelSignal {
         *self.inner.current.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
+    /// Cuts the call in flight, whichever task it serves, and every call
+    /// after it: the team is shutting down. Nothing is recorded for it, so a
+    /// task cut this way is found mid-step, as after a restart.
+    pub fn close(&self) {
+        self.inner.closed.store(true, Ordering::SeqCst);
+        self.inner.aborted.store(true, Ordering::SeqCst);
+        if let Some((_, handle)) = self
+            .inner
+            .current
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
+            handle.abort();
+        }
+    }
+
     /// Whether the call in flight was cut by a cancellation.
     pub fn aborted(&self) -> bool {
         self.inner.aborted.load(Ordering::SeqCst)
@@ -128,10 +148,13 @@ impl CancelSignal {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        // Registered before the check, so a cancellation landing in between
+        // either finds this handle or is seen here.
+        *self.inner.current.lock().unwrap_or_else(|e| e.into_inner()) =
+            task.map(|t| (t, handle.clone()));
         if self.aborted() {
             handle.abort();
         }
-        *self.inner.current.lock().unwrap_or_else(|e| e.into_inner()) = task.map(|t| (t, handle));
     }
 }
 

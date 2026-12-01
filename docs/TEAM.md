@@ -42,7 +42,7 @@ flowchart LR
 | Approval gate | `propose_write` creates an `agent-approval/v1` request bound to the SHA-256 of the exact action (path, content digest, previous file digest). You see the content and digest; a decision is accepted only for that digest, once, before it expires (15 min). At apply time the file must still be what it was when proposed, or nothing is written. |
 | Scoped memory with provenance | An entry is visible to one assistant, one task tree, or the team. Its sources are the files the task actually read (host-observed, with their SHA-256), not what a model claims. **Forget** deletes the words; the journal keeps a tombstone. A repeated identical entry is refused. |
 | Routines | Five-field cron at a UTC offset you set. A routine creates a task; it never approves anything. Runs that came due while James was closed are recorded as missed and not run late. |
-| Journal | Every change is one canonical `agent-event/v1` record chained to the previous one and flushed before it counts. Opening re-verifies the whole chain; an unfinished final line is set aside; any other damage refuses to open. |
+| Journal | Every change is one canonical `agent-event/v1` record chained to the previous one and flushed before it counts. Opening re-verifies the whole chain; an unfinished final line is set aside; any other damage refuses to open. A write that fails part-way (a full disk, say) is cut back before anything else is written; if even that fails, no record is accepted until the team is reopened. |
 | Restart | A task that was mid-step is marked interrupted and waits for you to resume it; queued work continues; an approved write that may have been cut off is reconciled by reading the file (applied, not applied, or unknown — then you are asked). Nothing with an effect is retried automatically. |
 | Cancel | Cancel stops a task and everything below it, withdraws their pending proposals, and cuts an in-flight model call at once. |
 
@@ -57,6 +57,8 @@ Everything lives in `<James data folder>/team/`: `journal.jsonl` and
 and file excerpts a task read are kept in the journal so a task can resume;
 Forget does not remove text a model already wrote while an entry was
 visible. Nothing is uploaded. Local files are not encrypted.
+**Settings → Delete all James data…** stops the team, cutting a model call in
+flight, and deletes this folder.
 
 ## Demonstration A
 

@@ -19,7 +19,7 @@ use james_agents::runtime::{Activity, Recovery, State, TaskState, Turn};
 use james_agents::{LocalModel, Runtime, StepOutcome, one_line};
 use james_models::LocalProvider;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::Duration;
 
@@ -79,6 +79,7 @@ struct Worker {
     tx: Sender<Command>,
     rx: Receiver<Update>,
     cancel: Option<CancelSignal>,
+    join: Option<std::thread::JoinHandle<()>>,
 }
 
 pub struct TeamState {
@@ -137,7 +138,7 @@ impl TeamState {
         }
         let (tx, worker_rx) = mpsc::channel();
         let (worker_tx, rx) = mpsc::channel();
-        std::thread::Builder::new()
+        let join = std::thread::Builder::new()
             .name("james-team".into())
             .spawn(move || run(dir, worker_rx, worker_tx))
             .map_err(|e| self.error = Some(format!("The team could not start: {e}")))
@@ -146,7 +147,30 @@ impl TeamState {
             tx,
             rx,
             cancel: None,
+            join,
         });
+    }
+
+    /// Stops the worker and waits until it has let go of the journal,
+    /// cutting a model call in flight. Nothing is recorded for it; the next
+    /// visit to the page opens the team again from what is on disk.
+    pub fn stop(&mut self) {
+        // The worker may have sent its cancel signal since the last frame.
+        self.poll();
+        if let Some(worker) = self.worker.take() {
+            let Worker {
+                tx, cancel, join, ..
+            } = worker;
+            // The worker returns when it finds its command channel closed.
+            drop(tx);
+            if let Some(signal) = cancel {
+                signal.close();
+            }
+            if let Some(join) = join {
+                let _ = join.join();
+            }
+        }
+        *self = Self::new();
     }
 
     fn send(&mut self, command: Command) {
@@ -423,16 +447,9 @@ fn state_label(task_state: TaskState, waiting_on_team: bool) -> &'static str {
     }
 }
 
-pub fn data_dir(session: &Path) -> PathBuf {
-    session
-        .parent()
-        .map(|p| p.join("team"))
-        .unwrap_or_else(|| PathBuf::from("team"))
-}
-
 pub fn ui(app: &mut JamesApp, ui: &mut egui::Ui) {
     if !app.team.started() {
-        app.team.start(data_dir(&app.session));
+        app.team.start(crate::session::team_dir(&app.session));
     }
     let port = numeric_port(&app.port).ok();
     let (provider, model) = (app.provider, app.model.clone());
