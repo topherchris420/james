@@ -1,0 +1,62 @@
+JAMES  |  AFTER YOUR FIRST SESSION
+
+Open this handout when the observer says your first session has ended. Work in
+your disposable test account. Use the build card and the guide for your platform.
+Use only the invented words in fixtures/. Keep this kit outside James's data
+folder. If a step would replace an existing app or delete anything personal,
+stop and tell the evaluator. Say what you saw even if a step did not work.
+
+1. Stop a reply. Send the long prompt in prompts.txt. When you can see words
+   appearing, press Stop (or Esc) once. What stays on screen? Can you send a
+   fresh question afterward? Tell the observer if the reply finished first.
+
+2. Return to a conversation. Send the restart prompt, select a visibly
+   different appearance setting, and note your model and the setting. With
+   conversation retention on, quit James completely. Reopen it normally.
+   Find your prompt, reply and previous choices.
+
+3. Update an earlier installation. Use a separate test login/device the
+   evaluator confirms is ready for this exercise. Start in the assigned
+   published preview. Set a model and an appearance preference. Send the
+   upgrade prompt, then quit James. Install the assigned candidate over the
+   preview using the same package type. Reopen from the normal launcher.
+   Which version, preferences, conversation and setup screen do you see?
+
+4. Try the privacy controls in your test account. Use a fresh marker for
+   each attempt. Turn off saving conversations and reopen James. Turn saving
+   on again, send a new marker, and try Clear conversation. Finally, ask
+   the evaluator to confirm the disposable data inventory is ready. Try
+   canceling Delete all James data once and see what remains. Then confirm
+   deletion. What screen opens? The evaluator checks the test folder.
+
+5. Remove James, once keeping your test data and once deleting it. Let the
+   evaluator assign each round and reseed a saved message before it starts.
+   Follow the appropriate route below. Tell them which choices appeared
+   and whether you saw your old conversation on reinstall.
+
+Windows 10/11
+  Use the x64 setup EXE and the Start menu. For update, close James and run
+  the new installer. For removal use Settings > Apps > Installed apps
+  (Apps & features on some versions) > James > Uninstall. In one round
+  leave the default keep choice. In a fresh seeded round choose to delete.
+  The portable EXE cannot exercise the installer or its removal prompts.
+
+Mac (Apple silicon or Intel)
+  Open the universal ZIP; place James in Applications. For update, quit and
+  replace that copy with the new app. To remove, quit and move James from
+  Applications to Trash. For the keep round, remove the app directly. For
+  the delete round, use Delete all James data inside James first, then
+  remove the app. Record any Gatekeeper or renewed permission prompt.
+
+Linux x86-64
+  For a .deb use your software installer for both installs and remove
+  James with the package manager (or sudo apt remove james). For the archive,
+  extract the assigned .tar.gz, run ./install.sh from the extracted folder,
+  and use the matching ./install.sh --uninstall to remove it. Open from the
+  applications menu. For the keep round, remove the app directly. For the
+  delete round, use Delete all James data before removing the app.
+
+Finish
+  Use Bug-report.txt if an observation needs follow-up. A short description
+  is enough when you are stuck. You may stop at any time and return the
+  text privately to the coordinator using the route on your card.

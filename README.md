@@ -250,7 +250,7 @@ A green badge is a regression-check result, not a guarantee of model accuracy or
 
 The most useful contributions make a claim easier to check: a physical-device installation record, a reproducible voice or accessibility test, a real-server compatibility report, or a focused fix. Record the OS, James version, model/server versions, exact steps, and observed result — including failures.
 
-[Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Source provenance](PROVENANCE.md) · [Changelog](CHANGELOG.md)
+[Independent testing kit](docs/independent-testing/README.md) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Source provenance](PROVENANCE.md) · [Changelog](CHANGELOG.md)
 
 ---
 

@@ -1,0 +1,26 @@
+CHECK YOUR DOWNLOAD  |  Before opening James
+
+A checksum is a fingerprint of a file. Use your completed build card. Check
+the exact filename, including the extension, then compare all 64 letters
+and digits with the SHA-256 on your card. Capitalization does not matter.
+Compare the saved package before extracting a Mac ZIP or opening an installer.
+
+Open PowerShell (Windows) or Terminal (Mac/Linux) in the folder that holds
+the file. Replace EXACT-FILENAME with the full name printed on your card.
+Keep the quotation marks. Run the one command for your computer.
+
+Windows PowerShell    (Get-FileHash -Algorithm SHA256 -LiteralPath ".\EXACT-FILENAME").Hash
+Mac Terminal          shasum -a 256 "./EXACT-FILENAME"
+Linux Terminal        sha256sum "./EXACT-FILENAME"
+
+Copy the hash only, without personal folder paths. If it matches, keep your
+card with the package. If it differs, the checksum source is missing, or
+you cannot check it, leave the file unopened and tell the coordinator. The
+coordinator can check the download before the session. This command is for
+checking the file; use the getting-started guide for the installation itself.
+
+Run code: __________  Exact filename: __________________________________
+Expected: ______________________________________________________________
+Computed: ______________________________________________________________
+Match / mismatch / could not check: __________   Date/time: ____________
+Checked by participant alone / with help / coordinator: ________________

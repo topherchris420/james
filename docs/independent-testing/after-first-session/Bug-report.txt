@@ -1,0 +1,39 @@
+JAMES  |  ONE PROBLEM PER REPORT
+
+Save a copy of this form. Return it privately using the route on your build
+card. No account is needed to hand it back. Please do not post the completed
+evidence form or any private data. The coordinator can review a redacted
+report for submission after the owner approves the route.
+
+Title (what went wrong, where):
+Run code / task / date and time zone:
+James version visible in app / build commit / exact filename / SHA-256:
+Computer (OS version, processor architecture, native or emulated):
+Model app & version / exact local model ID (or "did not reach"):
+Starting state (e.g. fresh account, old preview, saved history setting):
+Exact steps another person can repeat:
+  1.
+  2.
+  3.
+Expected:
+Actually observed:
+Exact on-screen error (omit personal paths and names):
+How often (occurrences / attempts; one observation is fine):
+Impact (stops installation, loses test data, blocks recovery, cosmetic, etc.):
+Workaround, if tried:
+Optional redacted screenshot or synthetic evidence ID:
+Private follow-up / public issue reference (coordinator, if authorized):
+
+When public reporting is approved, use James's "Something isn't working"
+form and transfer the relevant fields. Put expected/actual in "What
+happened?", numbered steps and frequency in "How can we make it happen
+again?", and sanitized error text in the error field.
+https://github.com/topherchris420/james/issues/new?template=bug_report.yml
+
+For suspected security or privacy defects, use the private coordinator route.
+The project also provides a private security advisory form:
+https://github.com/topherchris420/james/security/advisories/new
+
+Crop to disposable windows only. Omit account names, device names, personal
+paths, credentials and unrelated windows. Avoid sending session files,
+model logs, real documents or crash reports wholesale.
