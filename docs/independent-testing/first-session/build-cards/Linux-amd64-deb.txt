@@ -1,0 +1,27 @@
+JAMES  |  DOWNLOAD CARD  |  Linux-amd64-deb
+Your coordinator completes these two fields before the session:
+Run code: _____________________
+Private return route: _________________________________________________
+
+James version: 0.4.0-preview.6
+Commit: e53f122c125e0651a184ebf4050fd0cc79331e0b
+Desktop build: 46935606255
+Assigned package: james_0.4.0-preview.6_amd64.deb
+SHA-256 of that package:
+2187fe87f12da2de476647a545c50d6163b02aebf8bfc287a191bd469128734f
+
+Official build download (may ask for GitHub sign-in):
+https://github.com/topherchris420/james/actions/runs/46935606255/artifacts/15637551850
+The build download is an outer ZIP (James-Linux-x86_64.zip).
+Its SHA-256 before extraction:
+702cc5ff0a52adefdbc3e8a042ff136106b11a05fe82d0a9056979329b92e9a4
+Extract that verified outer ZIP once. Inside, the checksum file for your
+assigned package is james_0.4.0-preview.6_amd64.deb.sha256.
+Check the assigned package before opening or unpacking it. The checksum
+sheet shows the command for your computer. If the coordinator delivered the
+verified inner file privately, compare its filename and hash directly.
+If a hash differs or the file is unavailable, stop and tell the coordinator.
+
+Use this assigned file whenever the getting-started guide says to download James.
+Guide for this build:
+https://github.com/topherchris420/james/blob/e53f122c125e0651a184ebf4050fd0cc79331e0b/docs/GETTING_STARTED.md

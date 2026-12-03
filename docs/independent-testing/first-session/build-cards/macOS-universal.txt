@@ -1,0 +1,27 @@
+JAMES  |  DOWNLOAD CARD  |  macOS-universal
+Your coordinator completes these two fields before the session:
+Run code: _____________________
+Private return route: _________________________________________________
+
+James version: 0.4.0-preview.6
+Commit: e53f122c125e0651a184ebf4050fd0cc79331e0b
+Desktop build: 46935606255
+Assigned package: James-0.4.0-preview.6-macos-universal.zip
+SHA-256 of that package:
+e794ff14964b8e6bdb92512a13248e5a3d42699971c8745b7471ae33e4b25a77
+
+Official build download (may ask for GitHub sign-in):
+https://github.com/topherchris420/james/actions/runs/46935606255/artifacts/15638640342
+The build download is an outer ZIP (James-macOS-universal.zip).
+Its SHA-256 before extraction:
+f3aa45c16fda48729fc77ba37b1cc79f35e8e37f0c40016a07720ca23c252320
+Extract that verified outer ZIP once. Inside, the checksum file for your
+assigned package is James-0.4.0-preview.6-macos-universal.zip.sha256.
+Check the assigned package before opening or unpacking it. The checksum
+sheet shows the command for your computer. If the coordinator delivered the
+verified inner file privately, compare its filename and hash directly.
+If a hash differs or the file is unavailable, stop and tell the coordinator.
+
+Use this assigned file whenever the getting-started guide says to download James.
+Guide for this build:
+https://github.com/topherchris420/james/blob/e53f122c125e0651a184ebf4050fd0cc79331e0b/docs/GETTING_STARTED.md

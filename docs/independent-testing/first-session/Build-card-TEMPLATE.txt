@@ -1,0 +1,16 @@
+JAMES  |  ASSIGNED DOWNLOAD
+Your coordinator fills in every bracket before handing you this card.
+
+Run code: [anonymous code]       Platform/package: [one assigned route]
+James version and build ID: [version, tag or full commit and run]
+Exact file to download: [inner package filename, including extension]
+Download location: [approved exact file URL or private delivery location]
+Expected SHA-256 (64 characters): [inner package digest]
+Checksum source: [matching manifest URL and filename, or verified CI sidecar]
+Getting-started guide: [exact guide URL at the assigned build]
+Private return route for questions or notes: [agreed private route]
+
+Use this file when the guide asks you to download James. Before opening it,
+compare its checksum with the expected value. The coordinator can complete
+this separate check with you before the first-session timer starts. If the
+file is missing or the values differ, leave it unopened and tell them.
