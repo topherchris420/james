@@ -26,6 +26,8 @@ James connects to a model server running on your computer: **Ollama, LM Studio, 
 > [!NOTE]
 > **Developer preview · v0.4.0-preview.6.** The current release adds the sculpted floating octopus, the bounded four-assistant Team workspace, and opt-in Lab evidence interoperability to the earlier chat, voice, document, and guidance features. Team automation depends on your chosen model and is not independently validated on real workflows. Platform support varies; physical Windows/macOS use, accessibility, and independent security validation remain incomplete. Read the [release notes](CHANGELOG.md#040-preview6--2026-11-23) and [platform evidence](docs/PLATFORM_SUPPORT.md).
 
+**New to local AI?** [Volunteer to test first-time setup](https://github.com/topherchris420/james/issues/45). If you’d like to take part, wait for the coordinator’s download before installing or reading the setup guide.
+
 ## Your model. Your question. Your decision.
 
 Explore with a model of your choosing, influence the inquiry by selecting which context to share, and inspect the answer with checkable sources and deliberate follow-up. James is a companion for reasoning, not an automatic authority. [Experience design](docs/EXPERIENCE_DESIGN.md).
