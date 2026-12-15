@@ -31,6 +31,7 @@ Keep the initial prototype small. Expand only when a working vertical slice need
 | `james-models` | Provider adapters, discovery, streaming, capability profiles | Tool authorization |
 | `james-policy` if extracted | Resource-scoped policy and concrete authorization decisions | Model-generated permissions |
 | `james-tools` | Constrained built-ins and MCP client adapters | Implicit grant expansion |
+| `james-gate` (exists, ADR 011) | Reading plain requests into one action; the host's own risk cautions and refusals | Authorization, dispatch, model calls |
 | `james-store` | Schema migrations, durable journal, snapshots, retention, export | Direct extension access to the database |
 | `james-desktop` | Native window, conversation, settings, approvals, execution timeline | Blocking inference or database work |
 | `james-cli` | Diagnostics and benchmark harness using shared contracts | A second policy implementation |
@@ -100,6 +101,15 @@ Delegation is bounded by depth, width, a carved-out step budget and a no-repeat 
 ## ADR 010: agent-interop/v1, a contract shared with the R.A.I.N. Lab
 
 Decision, 2026-11-16 (released in 0.4.0-preview.6): James and Lop Nur Twin share one small versioned data contract ([`docs/interop/agent-interop-v1/`](interop/agent-interop-v1/README.md)) for identities, tasks, events, memory, approvals and three optional Lab routes, rather than a shared runtime or a third repository. Each repository vendors the directory byte for byte and pins the SHA-256 of its manifest; `james-interop` reproduces the Lab's canonical JSON (UTF-16 key order, ECMAScript number formatting) and is tested against golden fixtures the Lab's own code wrote. The Lab serves the routes only when its operator configures a token, only to loopback peers; `read` returns sealed evidence and `propose` queues for human review with `"authorizes_execution": false`. James refuses evidence whose digest does not recompute, keeps tokens in memory, and sends a proposal only after the person approves its digest. Neither system can control the other, and both run without it.
+
+## ADR 011: The host reads plain requests and judges risk itself (`james-gate`)
+
+Decision, 2026-12-15 (unreleased): a small library crate, `james-gate`, holds the two judgements about reviewed input that the host makes without a model. It depends only on `james-platform`'s `Action`, `Key` and `Target` types, so the desktop, the Team or a future tool host can share one implementation.
+
+- **Instant actions.** `instant::read` matches a short English grammar ("press enter", `type "hello"`, "click at 640, 400") before any model request and returns one `Action`, or a plain reason when the request is clearly instant but asks for an input James cannot send (a shortcut, a right or double click). Everything else returns `None` and goes to the model. The result enters the existing review path with `from_model: false`; no new input path, permission or dispatch exists. Effects: the commonest requests take no model call, no network and no vision model, and a dictated "press enter" becomes reviewable in milliseconds.
+- **Risk rules.** `risk::cautions` turns the exact action and the target window's program name and title into plain sentences for the review card (terminal, messaging, payment, sending, sign-in, File Explorer, destructive shell text, payment card numbers). `risk::refusal_from_model` is the one outright refusal: a model's proposal to type a destructive shell command never reaches review. Window titles are untrusted app text and can only add cautions.
+
+The idea comes from Freefall's instant commands and safety gate (see [PROVENANCE.md](../PROVENANCE.md)), adapted to James's rule that every input is reviewed: Freefall's gate decides whether to *ask*; James always asks, so its gate decides what to *say*. Deliberately not adopted: Freefall's autonomous multi-step loop, background and drive modes, cloud planner and decision models, a model-scored risk threshold that can allow an action, and its broader command grammar (drag, scroll, chords, open app), each of which would need new input kinds with their own Windows validation. Cautions are heuristics on names and text; they cannot see what a click will hit, and the review card says so.
 
 ## Data privacy and release gates
 

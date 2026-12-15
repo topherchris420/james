@@ -1062,6 +1062,9 @@ fn every_character_the_interface_uses_can_be_drawn() {
         include_str!("../review.rs"),
         include_str!("../voice.rs"),
         include_str!("../theme.rs"),
+        // Instant-action reasons and review cautions are shown in the interface.
+        include_str!("../../../james-gate/src/instant.rs"),
+        include_str!("../../../james-gate/src/risk.rs"),
     ];
     let ctx = egui::Context::default();
     let _ = ctx.run(egui::RawInput::default(), |_| {});
@@ -1138,6 +1141,92 @@ mod review_screen {
         h.get_by_label("Deny").click();
         frames(&mut h, 2);
         assert!(h.state().pending.is_none() && h.state().scheduled.is_none());
+    }
+
+    #[test]
+    fn james_names_its_own_cautions_on_the_review_card() {
+        let mut h = harness(james(Some("gemma3:4b")));
+        with_screen(&mut h);
+        if let Some(screen) = h.state_mut().screen.as_mut() {
+            screen.capture.target = Some(james_platform::Target {
+                window: 7,
+                process_id: 4242,
+                process_name: "cmd.exe".into(),
+                title: "Command Prompt".into(),
+            });
+        }
+        h.state_mut().propose(
+            Action::TypeText { text: "dir".into() },
+            "Manual text insertion requested by you.".into(),
+            false,
+        );
+        frames(&mut h, 2);
+        assert!(h.query_by_label("Before you allow this").is_some());
+        assert!(
+            h.query_by_label_contains("cmd is a terminal: this text becomes a command line")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("James's own checks").is_some());
+        h.get_by_label("Deny").click();
+        frames(&mut h, 2);
+        // An ordinary key in an ordinary window carries no caution.
+        h.state_mut()
+            .propose(Action::Key { key: Key::Tab }, "Manual".into(), false);
+        frames(&mut h, 2);
+        assert!(h.query_by_label("Before you allow this").is_none());
+        assert!(h.query_by_label("Worth knowing").is_none());
+    }
+
+    #[test]
+    fn an_instant_request_is_shown_before_it_is_reviewed() {
+        let mut h = harness(james(Some("gemma3:4b")));
+        h.press_key_modifiers(egui::Modifiers::COMMAND, egui::Key::Num1);
+        h.state_mut().draft = "press enter".into();
+        frames(&mut h, 2);
+        // Without a screenshot the hint says what to do first.
+        assert!(
+            h.query_by_label_contains("Capture a screen first")
+                .is_some()
+        );
+        assert!(h.get_by_label("Suggest one action").is_disabled());
+        with_screen(&mut h);
+        frames(&mut h, 2);
+        assert!(
+            h.query_by_label_contains("Capture a screen first")
+                .is_none()
+        );
+        assert!(h.query_by_label_contains("Instant: Press Enter.").is_some());
+        h.get_by_label("Suggest one action").click();
+        frames(&mut h, 2);
+        let pending = h.state().pending.as_ref().expect("a review is waiting");
+        assert_eq!(pending.proposal.action, Action::Key { key: Key::Enter });
+        assert!(!pending.from_model);
+        assert!(h.query_by_label("Press Enter").is_some());
+        h.get_by_label("Deny").click();
+        frames(&mut h, 2);
+        assert!(h.state().pending.is_none());
+        // An input James can't send is explained while it is typed.
+        h.state_mut().draft = "press ctrl+s".into();
+        frames(&mut h, 2);
+        assert!(h.query_by_label_contains("one key at a time").is_some());
+        assert!(h.query_by_label_contains("Instant:").is_none());
+        // Text the review would refuse is never shown as understood, and
+        // its hidden characters never reach the hint.
+        h.state_mut().draft = "type \"abc\u{202E}def\"".into();
+        frames(&mut h, 2);
+        assert!(h.query_by_label_contains("Instant:").is_none());
+        assert!(h.query_by_label_contains("invisible formatting").is_some());
+        // A click from another monitor says so before the button is pressed.
+        if let Some(screen) = h.state_mut().screen.as_mut() {
+            screen.from_primary = false;
+        }
+        h.state_mut().draft = "click at 10, 10".into();
+        frames(&mut h, 2);
+        assert!(
+            h.query_by_label_contains("Clicks work on your primary monitor")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("Instant:").is_none());
     }
 
     #[test]

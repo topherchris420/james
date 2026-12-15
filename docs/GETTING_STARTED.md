@@ -218,8 +218,13 @@ setup again from **Settings → Help, updates and about**.
   Set up listening** first; it gives you the commands to copy.
 - **Let James press a key or click (Windows only).** On **Computer control**, you
   can prepare one click, key press or bit of typing, or capture your screen and
-  press **Suggest one action** to let the model propose one. James shows you
-  exactly what will happen and in which window. Nothing happens until you
+  press **Suggest one action** to let the model propose one. Short requests
+  such as "press enter", `type "see you at 5"` or "click at 640, 400" need no
+  model at all: James reads them itself, shows **Instant:** under the message
+  box, and puts them straight up for review (a screenshot is still needed so
+  James knows the target window). James shows you
+  exactly what will happen and in which window, and adds its own warning when
+  the window is a terminal, a mail or chat app, or a checkout or sign-in page. Nothing happens until you
   choose **Allow once**; then you have five seconds to switch to that window.
   James sends nothing if a different window is in front. After each action,
   James waits for you to check the result. Try this in a throwaway window

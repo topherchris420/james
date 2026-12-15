@@ -687,15 +687,30 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
             ui.close_menu();
     }
     let can_act = james_platform::can_control_input();
+    let instant = instant_view(app);
+    let hover = match &instant {
+        Some(InstantView::Ready(action) | InstantView::NeedsScreen(action)) => format!(
+            "James understands this itself: {}. No model is asked. You still review it and choose Allow once.",
+            crate::review::describe_short(action)
+        ),
+        Some(InstantView::Refused(why)) => why.clone(),
+        None => "The model proposes one click, key or text for you to review. Nothing happens until you choose Allow once.".to_owned(),
+    };
+    // A request James reads itself needs no model, so no vision model either.
+    let needs_vision = instant.is_none();
     if ui
         .add_enabled(
-            !busy && app.screen.is_some() && can_act && sees && !app.recovery.needs_check(),
+            !busy
+                && app.screen.is_some()
+                && can_act
+                && (sees || !needs_vision)
+                && !app.recovery.needs_check(),
             egui::Button::new("Suggest one action"),
         )
-        .on_hover_text("The model proposes one click, key or text for you to review. Nothing happens until you choose Allow once.")
+        .on_hover_text(hover)
         .on_disabled_hover_text(if !can_act {
             "Computer input is Windows-only for now. Use Guide me instead."
-        } else if !sees {
+        } else if needs_vision && !sees {
             image_hint.as_str()
         } else if app.recovery.needs_check() {
             "Check the last action on Computer control first."
@@ -705,7 +720,7 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
         .clicked()
     {
         app.send(Ask::Plan);
-            ui.close_menu();
+        ui.close_menu();
     }
     if ui
         .add_enabled(!busy && can_listen, egui::Button::new("Dictate"))
@@ -716,6 +731,77 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
         app.dictate_once();
         ui.close_menu();
     }
+}
+
+/// What James can say about the message box as an instant request, after
+/// the same checks the proposal itself will face, so the hint never promises
+/// a review that the next click refuses.
+enum InstantView {
+    /// Ready to put up for review now.
+    Ready(james_platform::Action),
+    /// Understood, but a fresh screenshot is needed first.
+    NeedsScreen(james_platform::Action),
+    /// Clearly an instant request that James can't send, and why.
+    Refused(String),
+}
+
+fn instant_view(app: &JamesApp) -> Option<InstantView> {
+    let action = match james_gate::instant::read(&app.draft)? {
+        james_gate::instant::Reading::Action(action) => action,
+        james_gate::instant::Reading::Unsupported(why) => return Some(InstantView::Refused(why)),
+    };
+    // Without a screenshot, only what doesn't depend on its size is checked
+    // here; the review checks the click's point against the real capture.
+    let (width, height) = app
+        .screen
+        .as_ref()
+        .map_or((32768, 32768), |s| (s.capture.width, s.capture.height));
+    if let Err(e) = action.validate(width, height) {
+        return Some(InstantView::Refused(e.to_string()));
+    }
+    let screen = app.screen.as_ref();
+    if matches!(action, james_platform::Action::Click { .. })
+        && screen.is_some_and(|s| !s.from_primary)
+    {
+        return Some(InstantView::Refused(
+            "Clicks work on your primary monitor. Capture the primary display first.".into(),
+        ));
+    }
+    if screen.is_some_and(|s| s.at.elapsed() <= crate::SCREEN_MAX_AGE) {
+        Some(InstantView::Ready(action))
+    } else {
+        Some(InstantView::NeedsScreen(action))
+    }
+}
+
+/// One line under the message box while it holds an instant request: what
+/// James understood, before anything is asked for, or why James can't send
+/// it.
+fn instant_hint(app: &JamesApp, ui: &mut egui::Ui) {
+    if !james_platform::can_control_input() || app.busy() {
+        return;
+    }
+    let (text, color) = match instant_view(app) {
+        Some(InstantView::Ready(action)) => (
+            format!(
+                "Instant: {}. James understands this without a model. Suggest one action puts it up for review.",
+                crate::review::describe_short(&action)
+            ),
+            theme::accent(ui),
+        ),
+        // The review needs a fresh screenshot to name the target window,
+        // so say so rather than point at a disabled button.
+        Some(InstantView::NeedsScreen(action)) => (
+            format!(
+                "Instant: {}. James understands this without a model. Capture a screen first, so James knows which window it is for; then Suggest one action puts it up for review.",
+                crate::review::describe_short(&action)
+            ),
+            theme::accent(ui),
+        ),
+        Some(InstantView::Refused(why)) => (why, ui.visuals().warn_fg_color),
+        None => return,
+    };
+    ui.label(RichText::new(text).small().color(color));
 }
 
 /// The message box and the buttons under it. Stop is first and prominent
@@ -751,6 +837,7 @@ pub fn composer(app: &mut JamesApp, ctx: &egui::Context) {
         }
         let shortcut = compose.has_focus()
             && ui.input(|i| i.key_pressed(egui::Key::Enter) && i.modifiers.command);
+        instant_hint(app, ui);
         ui.horizontal_wrapped(|ui| {
             let busy = app.busy();
             if busy {

@@ -1,0 +1,15 @@
+[package]
+name = "james-gate"
+version.workspace = true
+edition.workspace = true
+# Shares james-platform's action types, which need 1.88.
+rust-version = "1.88"
+license.workspace = true
+publish = false
+description = "Host-side reading of plain requests into reviewed actions, and James's own risk rules for them"
+
+[dependencies]
+james-platform = { path = "../james-platform" }
+
+[lints]
+workspace = true

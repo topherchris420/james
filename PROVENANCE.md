@@ -1,5 +1,23 @@
 # Source provenance
 
+## December 2026 instant actions and review cautions
+
+`crates/james-gate` (instant actions, review cautions and the destructive
+shell check) and its desktop wiring were written for James on 15 December
+2026 by Claude Code (Anthropic), working in this repository. Ideas were
+taken, not code, from [Freefall](https://github.com/walidboulanouar/freefall)
+(MIT, © 2026 Freefall contributors) at commit `e0b2f1b`: a small English
+grammar matched before any model call, politeness stripped and unquoted text
+refused when it reads like a task, and a safety gate that singles out
+sending, deleting, paying, credentials and a list of destructive shell
+commands. The Rust implementation, its narrower vocabulary (James's existing
+one click, one key or one piece of typing), the argument rule for ordinary
+English words such as "del" and "format", and every message are James's own.
+Freefall's autonomous loop, cloud and decision models, background and drive
+modes were deliberately not adopted. No Freefall source, text, images or
+names in the interface were copied, so its licence imposes no notice here;
+this entry records the influence.
+
 ## Floating companion sculpture (2026-11-21)
 
 The desktop octopus, hourglass and bell were modeled for James in Blender.

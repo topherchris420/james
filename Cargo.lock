@@ -1733,6 +1733,7 @@ dependencies = [
  "image",
  "james-agents",
  "james-core",
+ "james-gate",
  "james-lab",
  "james-loopback",
  "james-models",
@@ -1741,6 +1742,13 @@ dependencies = [
  "serde",
  "serde_json",
  "socket2",
+]
+
+[[package]]
+name = "james-gate"
+version = "0.4.0-preview.6"
+dependencies = [
+ "james-platform",
 ]
 
 [[package]]

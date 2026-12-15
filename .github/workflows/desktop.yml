@@ -41,7 +41,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           rustup toolchain install 1.88.0 --profile minimal
-          cargo +1.88.0 check -p james-desktop -p james-platform --all-targets --locked
+          cargo +1.88.0 check -p james-desktop -p james-platform -p james-gate --all-targets --locked
       - name: PowerShell helpers parse and their C# compiles
         if: matrix.os != 'macos-latest'
         shell: pwsh

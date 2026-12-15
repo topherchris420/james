@@ -180,12 +180,36 @@ time, only after you approve exactly that input:
    zero-width or text-direction marks. A model's reply is refused before review if it holds several
    actions, text around the JSON, duplicate fields, shell commands, key
    chords, look-alike letters, coordinates that aren't plain pixels, or a
-   claim of approval.
+   claim of approval. A model's proposal to type a destructive shell
+   command (deleting files or disks, `sudo`, running downloaded or encoded
+   code) is refused outright; you can still type such text yourself.
+
+   **Instant actions.** A short request in the message box can skip the
+   model: "press enter" (or Tab, Escape, Backspace, Delete, an arrow, Home,
+   End, Space; "hit", "tap", "the … key" and "please" are fine), "enter",
+   "tab", "escape", "next field", `type "exact text"` (or unquoted text that
+   doesn't read like a task), and "click at X, Y" in screenshot pixels. While
+   the box holds one, an **Instant:** line under it says what James
+   understood, and **Suggest one action** proposes it at once, with no model,
+   network or vision model needed. A fresh screenshot is still required, so
+   James knows which window the input is meant for. It is reviewed like an action you picked
+   by hand. Shortcuts (Ctrl+S), right and double clicks, and other keys are
+   answered at once, under the message box as you type, with a plain reason
+   instead of being sent to a model.
+   Anything else ("type a reply to Anna", "click Save") goes to the model as
+   before.
 2. **Review.** Computer control shows the exact input (typing in full, in a
    scrollable box), the window it is meant for, the reason (flagged, and
    shown on one line, when a model wrote it), and the screenshot with the
-   click point marked. When a model proposed a click, typing, or Enter,
-   Space, Delete or Backspace, tick **I checked what this does and where it
+   click point marked. **Before you allow this** (or **Worth knowing**) lists
+   James's own cautions, worked out from the exact action and the window's
+   program and title: typing into or Enter in a terminal, Enter or a click in
+   a mail or chat app, a click or Enter on a checkout or payment page,
+   typing on a sign-in page, text that contains a destructive shell command
+   or a payment card number, Delete in File Explorer. They can only add
+   care; a window title can't remove one. When a model proposed a click,
+   typing, or Enter, Space, Delete or Backspace, or when James's own checks
+   found a danger whoever chose the action, tick **I checked what this does and where it
    goes** first. Choose **Allow once** or **Deny**.
 3. **Countdown.** Allow once starts a five-second countdown so you can
    switch to the target window. **Cancel (Esc)** stops it. There is no

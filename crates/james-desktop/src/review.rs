@@ -49,6 +49,11 @@ pub fn parse_proposal(reply: &str) -> Result<Proposal, String> {
         // typing, never proposed from a model reply.
         return Err("Undo is offered by James, not proposed".into());
     }
+    // Freefall's deny rule, kept as James's one outright refusal: a model
+    // never gets a destructive shell command onto the review card.
+    if let Some(why) = james_gate::risk::refusal_from_model(&proposal.action) {
+        return Err(format!("Refused: {why}"));
+    }
     Ok(Proposal {
         rationale,
         action: proposal.action,
@@ -425,6 +430,27 @@ mod tests {
     }
 
     #[test]
+    fn a_model_never_gets_a_destructive_shell_command_onto_the_review_card() {
+        for text in [
+            "rm -rf ~",
+            "del /s /q C:\\\\Users",
+            "powershell -enc SQBFAFgA",
+        ] {
+            let reply = format!(
+                r#"{{"rationale":"Clean up","action":{{"kind":"type_text","text":"{text}"}}}}"#
+            );
+            let error = parse_proposal(&reply).unwrap_err();
+            assert!(error.starts_with("Refused:"), "{text}: {error}");
+        }
+        assert!(
+            parse_proposal(
+                r#"{"rationale":"Greet","action":{"kind":"type_text","text":"Please format the report"}}"#
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn adversarial_model_output_never_becomes_a_proposal() {
         for reply in [
             // Two actions, or text around the JSON.
@@ -452,9 +478,17 @@ mod tests {
         ] {
             assert!(parse_proposal(reply).is_err(), "accepted: {reply}");
         }
-        // Text that would submit or escape the review is refused before review.
+        // Text that would submit or escape the review is refused before review:
+        // a destructive command already when the reply is read, and a line
+        // break by validation.
+        assert!(
+            parse_proposal(
+                r#"{"rationale":"a","action":{"kind":"type_text","text":"hello\nrm -rf /"}}"#,
+            )
+            .is_err_and(|e| e.starts_with("Refused:"))
+        );
         let typed = parse_proposal(
-            r#"{"rationale":"a","action":{"kind":"type_text","text":"hello\nrm -rf /"}}"#,
+            r#"{"rationale":"a","action":{"kind":"type_text","text":"hello\nworld"}}"#,
         )
         .unwrap();
         assert!(typed.action.validate(1920, 1080).is_err());
