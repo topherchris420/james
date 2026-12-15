@@ -5,6 +5,23 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Published preview.7 download check (2026-12-15)
+
+**Candidate:** the published
+[v0.4.0-preview.7 release](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7),
+built from `5d50984` by
+[desktop run 49675643243](https://github.com/topherchris420/james/actions/runs/49675643243).
+
+| Check | Observed |
+| --- | --- |
+| Downloads | All six files match `SHA256SUMS.txt`; `release-metadata.json` names the commit and run and records every signing flag as `false` |
+| Linux archive | Extracted binary prints `James 0.4.0-preview.7` |
+| Linux `.deb` | `apt install ./james_0.4.0-preview.7_amd64.deb` on Ubuntu 24.04 (container, after `apt-get update`) installs `0.4.0~preview.7`; launched on Xvfb with software OpenGL and an empty home, it opens to **Welcome to James**, step 1 of 5, with "James 0.4.0-preview.7" in the sidebar; `apt remove` removes `/usr/bin/james` |
+
+Not covered: a physical desktop, a model connection, the Windows and macOS
+downloads (checksums only), upgrade from preview.6 and the attestations.
+This adds no readiness credit beyond the container evidence already scored.
+
 ## Instant actions and review cautions (2026-12-15)
 
 **Candidate:** PR #48 head `63169c7`, merged to `main` as `4bdc357` and
