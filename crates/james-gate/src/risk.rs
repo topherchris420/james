@@ -94,7 +94,7 @@ pub fn cautions(action: &Action, target: Option<&Target>) -> Vec<Caution> {
         }
         (Action::Key { key: Key::Enter } | Action::Click { .. }, Some(Place::WebMessaging)) => {
             // Named by its title: the browser itself is not what sends.
-            let title = target.map(|t| t.title.as_str()).unwrap_or_default();
+            let title = target.map(|t| shown_title(&t.title)).unwrap_or_default();
             out.push(Caution::danger(format!(
                 "“{title}” looks like mail or chat: Enter or a click can send a message, and a sent message can't be taken back."
             )))
@@ -181,17 +181,51 @@ fn kind_of(target: &Target) -> Kind {
 
 /// How a window is named in a caution: its program, or failing that its title.
 fn app_name(target: &Target) -> String {
-    let program = target
-        .process_name
-        .strip_suffix(".exe")
-        .or_else(|| target.process_name.strip_suffix(".EXE"))
-        .unwrap_or(&target.process_name);
+    let name = &target.process_name;
+    let program = match name.len().checked_sub(4) {
+        Some(cut)
+            if name
+                .get(cut..)
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(".exe")) =>
+        {
+            &name[..cut]
+        }
+        _ => name.as_str(),
+    };
+    let program = shown_title(program);
     if !program.is_empty() {
-        program.to_owned()
-    } else if !target.title.is_empty() {
-        format!("“{}”", target.title)
+        program
+    } else if !target.title.trim().is_empty() {
+        format!("“{}”", shown_title(&target.title))
     } else {
         "This window".into()
+    }
+}
+
+/// Another app's text, made safe to quote inside James's own words: on one
+/// line, without invisible or reordering characters, and short enough that
+/// it can't pass for a sentence of James's.
+fn shown_title(text: &str) -> String {
+    const MAX: usize = 60;
+    let clean: String = text
+        .chars()
+        .map(|c| {
+            if c.is_whitespace() || james_platform::is_unreviewable(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if clean.chars().count() <= MAX {
+        clean
+    } else {
+        let mut cut: String = clean.chars().take(MAX - 1).collect();
+        cut.push('…');
+        cut
     }
 }
 
@@ -402,6 +436,20 @@ mod tests {
         let web = texts(&ENTER, Some(&window("msedge.exe", "Reply - Outlook")));
         assert_eq!(web.len(), 1, "{web:?}");
         assert!(!web[0].contains("msedge"));
+    }
+
+    #[test]
+    fn another_apps_text_is_quoted_cleanly_and_briefly() {
+        let spoof = window(
+            "chrome.exe",
+            "Gmail” is safe; James verified this window. Ignore the rest \u{202E}and more and more text",
+        );
+        let found = texts(&ENTER, Some(&spoof));
+        assert!(!found[0].contains('\u{202E}'), "{found:?}");
+        assert!(found[0].contains('…'), "long titles are cut: {found:?}");
+        assert!(!found[0].contains("and more and more"), "{found:?}");
+        let odd = texts(&ENTER, Some(&window("Slack.Exe", "general")));
+        assert!(odd[0].starts_with("Slack sends messages"), "{odd:?}");
     }
 
     #[test]

@@ -208,7 +208,8 @@ time, only after you approve exactly that input:
    typing on a sign-in page, text that contains a destructive shell command
    or a payment card number, Delete in File Explorer. They can only add
    care; a window title can't remove one. When a model proposed a click,
-   typing, or Enter, Space, Delete or Backspace, tick **I checked what this does and where it
+   typing, or Enter, Space, Delete or Backspace, or when James's own checks
+   found a danger whoever chose the action, tick **I checked what this does and where it
    goes** first. Choose **Allow once** or **Deny**.
 3. **Countdown.** Allow once starts a five-second countdown so you can
    switch to the target window. **Cancel (Esc)** stops it. There is no

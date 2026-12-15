@@ -93,7 +93,7 @@ pub fn rationale(request: &str) -> String {
 /// Drops politeness and an address to James at the start, "please" at the
 /// end, and closing punctuation outside quotes.
 fn clean(request: &str) -> String {
-    let mut s = request.replace('’', "'");
+    let mut s = request.to_owned();
     // ASCII-only, byte-safe comparisons: a character whose lowercase has a
     // different length (such as the Kelvin sign) can never shift a cut.
     let starts = |s: &str, prefix: &str| {
@@ -213,7 +213,14 @@ fn pressing(rest: &str) -> Option<Reading> {
         .split(|c: char| c == '+' || c.is_whitespace())
         .filter(|p| !p.is_empty())
         .collect();
-    if parts.iter().any(|p| MODIFIERS.contains(p)) {
+    // A shortcut only when the whole phrase is a chord: modifiers and keys,
+    // at least one modifier. "press the option to export" is a task.
+    let chord = parts.len() <= 5
+        && parts.iter().any(|p| MODIFIERS.contains(p))
+        && parts
+            .iter()
+            .all(|p| MODIFIERS.contains(p) || key_named(p).is_some() || looks_like_a_key(&[p]));
+    if chord {
         return Some(Reading::Unsupported(format!(
             "James presses one key at a time, so it can't send the shortcut “{}”. Press it yourself, or ask for one key such as Enter or Tab.",
             rest.trim()
@@ -415,6 +422,9 @@ mod tests {
             ("type 'and then'", "and then"),
             ("please type \"Dear Anna,\"", "Dear Anna,"),
             ("type \"  spaced  \"", "  spaced  "),
+            ("type “I’m late”", "I’m late"),
+            ("type ‘ok’", "ok"),
+            ("type 'don’t'", "don’t"),
         ] {
             assert_eq!(
                 action(said),
@@ -487,6 +497,19 @@ mod tests {
         // Real tasks that merely start with a verb still go to the model.
         assert_eq!(read("press the blue button"), None);
         assert_eq!(read("press the button that says continue"), None);
+        // A modifier's name inside an ordinary task is not a shortcut.
+        for task in [
+            "tap the control panel icon",
+            "press the option to export as PDF",
+            "push the windows update button",
+            "hit the command palette entry",
+            "press shift and click the file",
+        ] {
+            assert_eq!(read(task), None, "{task:?}");
+        }
+        assert!(unsupported("press ctrl+shift+t").contains("shortcut"));
+        assert!(unsupported("press alt f4").contains("shortcut"));
+        assert!(unsupported("press the windows key").contains("shortcut"));
         assert_eq!(read("double check the total"), None);
     }
 

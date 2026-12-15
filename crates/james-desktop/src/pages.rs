@@ -905,15 +905,20 @@ pub fn actions(app: &mut JamesApp, ui: &mut egui::Ui) {
         );
     }
     // A model's click, typing or Enter, Space, Delete or Backspace can press,
-    // send, submit or delete: it takes a deliberate second step to approve.
-    let second_look = pending.from_model && review::needs_second_look(&pending.proposal.action);
+    // send, submit or delete, and so can anything James cautions is
+    // dangerous: either takes a deliberate second step to approve.
+    let second_look = pending.needs_second_look();
     let mut checked = pending.checked;
     if second_look {
         ui.add_enabled(
             enabled && fresh,
             egui::Checkbox::new(&mut checked, "I checked what this does and where it goes"),
         )
-        .on_hover_text("A model proposed this. Check the screenshot, the window and every character first: a click, typing or Enter, Space, Delete or Backspace can press buttons, send, submit or delete.");
+        .on_hover_text(if pending.danger() {
+            "James found a danger above. Check the screenshot, the window and every character first."
+        } else {
+            "A model proposed this. Check the screenshot, the window and every character first: a click, typing or Enter, Space, Delete or Backspace can press buttons, send, submit or delete."
+        });
     }
     ui.small("Allow once starts a 5-second countdown so you can switch to the app. Esc or Cancel stops it. There is no system-wide stop key.");
     // Defense in depth: this page already returns early without input support.

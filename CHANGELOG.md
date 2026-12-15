@@ -24,8 +24,9 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
   from the exact action and the window's program and title: typing or Enter
   in a terminal, Enter or a click in a mail or chat app (desktop or web), a
   click on a checkout or payment page, typing on a sign-in page, a payment
-  card number, Delete in File Explorer. Window titles can add cautions, never
-  remove one.
+  card number, Delete in File Explorer. A danger caution also requires
+  **I checked what this does and where it goes**, even for an action you
+  chose yourself. Window titles can add cautions, never remove one.
 - **A model can no longer propose typing a destructive shell command.**
   `rm -rf`, `sudo`, `del /s`, `format C:`, `diskpart`, `Remove-Item`,
   `curl … | sh`, `powershell -enc` and similar are refused before review,

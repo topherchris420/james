@@ -1210,6 +1210,23 @@ mod review_screen {
         frames(&mut h, 2);
         assert!(h.query_by_label_contains("one key at a time").is_some());
         assert!(h.query_by_label_contains("Instant:").is_none());
+        // Text the review would refuse is never shown as understood, and
+        // its hidden characters never reach the hint.
+        h.state_mut().draft = "type \"abc\u{202E}def\"".into();
+        frames(&mut h, 2);
+        assert!(h.query_by_label_contains("Instant:").is_none());
+        assert!(h.query_by_label_contains("invisible formatting").is_some());
+        // A click from another monitor says so before the button is pressed.
+        if let Some(screen) = h.state_mut().screen.as_mut() {
+            screen.from_primary = false;
+        }
+        h.state_mut().draft = "click at 10, 10".into();
+        frames(&mut h, 2);
+        assert!(
+            h.query_by_label_contains("Clicks work on your primary monitor")
+                .is_some()
+        );
+        assert!(h.query_by_label_contains("Instant:").is_none());
     }
 
     #[test]

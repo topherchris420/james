@@ -649,3 +649,65 @@ fn instant_clicks_need_the_primary_monitor_and_a_fresh_screen() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_refused_instant_request_never_passes_for_an_older_waiting_review() {
+    let (mut app, dir) = app_with_screen("instant-stale", true);
+    app.propose(
+        Action::Key { key: Key::Tab },
+        "An earlier proposal".into(),
+        true,
+    );
+    app.draft = "click at 400, 5".into();
+    assert!(!app.send(Ask::Plan), "the click is outside the screenshot");
+    assert!(
+        app.status.contains("outside the primary screen"),
+        "{}",
+        app.status
+    );
+    assert!(!app.status.contains("Understood"), "{}", app.status);
+    assert_eq!(app.draft, "click at 400, 5", "the request is kept to fix");
+    let pending = app
+        .pending
+        .as_ref()
+        .expect("the earlier review is untouched");
+    assert_eq!(pending.proposal.rationale, "An earlier proposal");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_danger_james_finds_needs_the_tick_even_for_your_own_action() {
+    let (mut app, dir) = app_with_screen("danger-tick", true);
+    if let Some(screen) = app.screen.as_mut() {
+        screen.capture.target = Some(james_platform::Target {
+            window: 7,
+            process_id: 4242,
+            process_name: "cmd.exe".into(),
+            title: "Command Prompt".into(),
+        });
+    }
+    app.draft = "press enter".into();
+    assert!(app.send(Ask::Plan));
+    app.allow_once();
+    assert!(
+        app.scheduled.is_none(),
+        "Enter in a terminal waits for the tick"
+    );
+    assert!(
+        app.status.contains("I checked what this does"),
+        "{}",
+        app.status
+    );
+    app.pending.as_mut().unwrap().checked = true;
+    app.allow_once();
+    assert!(app.scheduled.is_some());
+    // No frame is drawn, so the countdown never ends and nothing is sent.
+    app.scheduled = None;
+    // An ordinary key in the same terminal carries no danger and no tick.
+    app.draft = "press tab".into();
+    assert!(app.send(Ask::Plan));
+    app.allow_once();
+    assert!(app.scheduled.is_some());
+    app.scheduled = None;
+    let _ = std::fs::remove_dir_all(dir);
+}

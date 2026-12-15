@@ -712,8 +712,21 @@ impl TypedUndo {
     const MAX_AGE: Duration = Duration::from_secs(600);
 }
 impl Pending {
+    /// Whether Allow once needs the "I checked" tick: a model's click, typing
+    /// or pressing key, or any action James itself cautions is dangerous
+    /// (Enter in a terminal or a chat, typed shell commands, a checkout),
+    /// whoever chose it.
+    fn needs_second_look(&self) -> bool {
+        (self.from_model && review::needs_second_look(&self.proposal.action)) || self.danger()
+    }
+    /// Whether James's own checks found a danger in this action and window.
+    fn danger(&self) -> bool {
+        james_gate::risk::cautions(&self.proposal.action, self.target.as_ref())
+            .iter()
+            .any(|c| c.level == james_gate::risk::Level::Danger)
+    }
     fn awaits_second_look(&self) -> bool {
-        self.from_model && !self.checked && review::needs_second_look(&self.proposal.action)
+        !self.checked && self.needs_second_look()
     }
 }
 struct Scheduled {
@@ -2391,22 +2404,25 @@ impl JamesApp {
             WorkerResult::Speech(result)
         });
     }
-    fn propose(&mut self, action: Action, rationale: String, from_model: bool) {
+    /// Puts one action on the review card. Returns whether it did: on a
+    /// refusal any earlier proposal is left as it was, so a caller must use
+    /// this result, not whether some proposal happens to be waiting.
+    fn propose(&mut self, action: Action, rationale: String, from_model: bool) -> bool {
         let Some(screen) = &self.screen else {
             self.fail("Capture a screen first so the action can be checked against it.");
             self.page = Page::Screen;
-            return;
+            return false;
         };
         if screen.at.elapsed() > SCREEN_MAX_AGE {
             self.fail(
                 "The screenshot is older than 60 seconds. Capture again before reviewing an action.",
             );
             self.page = Page::Screen;
-            return;
+            return false;
         }
         if let Err(e) = action.validate(screen.capture.width, screen.capture.height) {
             self.fail(e.to_string());
-            return;
+            return false;
         }
         self.pending = Some(Pending {
             proposal: review::Proposal { rationale, action },
@@ -2419,6 +2435,7 @@ impl JamesApp {
             review_note: None,
         });
         self.page = Page::Actions;
+        true
     }
     /// Puts an instant action on the review card, or says plainly why James
     /// can't send it. Returns whether a proposal is now waiting for review.
@@ -2438,8 +2455,7 @@ impl JamesApp {
             self.page = Page::Screen;
             return false;
         }
-        self.propose(action, james_gate::instant::rationale(request), false);
-        if self.pending.is_none() {
+        if !self.propose(action, james_gate::instant::rationale(request), false) {
             return false;
         }
         self.draft.clear();
