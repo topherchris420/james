@@ -6,12 +6,12 @@
 
 Chat, talk, explore your screen, and work with documents — with context you can inspect and computer input you review.
 
-[![Developer preview](https://img.shields.io/badge/preview-0.4.0--preview.6-997dc7?style=flat-square)](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.6)
+[![Developer preview](https://img.shields.io/badge/preview-0.4.0--preview.7-997dc7?style=flat-square)](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)
 [![MIT license](https://img.shields.io/badge/license-MIT-35343a?style=flat-square)](LICENSE)
 [![Core CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/ci.yml?branch=main&style=flat-square&label=core%20CI)](https://github.com/topherchris420/james/actions/workflows/ci.yml)
 [![Desktop CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/desktop.yml?branch=main&style=flat-square&label=desktop%20CI)](https://github.com/topherchris420/james/actions/workflows/desktop.yml)
 
-**[Download James](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.6)** · **[Get started](#get-started)** · [Explore the features](#meet-your-desktop-companion) · [Data & control](#your-context-your-call) · [Build from source](#under-the-hood)
+**[Download James](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)** · **[Get started](#get-started)** · [Explore the features](#meet-your-desktop-companion) · [Data & control](#your-context-your-call) · [Build from source](#under-the-hood)
 
 Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No James account required
 
@@ -24,7 +24,7 @@ Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No
 James connects to a model server running on your computer: **Ollama, LM Studio, or llama.cpp**. Choose a model, bring the context that matters, and keep the conversation close to your work. Developed by [Vers3Dynamics](https://vers3dynamics.com/), with optional read-only connections to R.A.I.N. Lab and a local Shepherd hub.
 
 > [!NOTE]
-> **Developer preview · v0.4.0-preview.6.** The current release adds the sculpted floating octopus, the bounded four-assistant Team workspace, and opt-in Lab evidence interoperability to the earlier chat, voice, document, and guidance features. Team automation depends on your chosen model and is not independently validated on real workflows. Platform support varies; physical Windows/macOS use, accessibility, and independent security validation remain incomplete. Read the [release notes](CHANGELOG.md#040-preview6--2026-11-23) and [platform evidence](docs/PLATFORM_SUPPORT.md).
+> **Developer preview · v0.4.0-preview.7.** The current release adds instant actions (simple requests such as "press enter" are understood without a model) and James's own risk cautions on the reviewed-input card to the earlier chat, voice, document, guidance, octopus, Team and Lab features. Instant actions and cautions are checked by automated tests on the Windows CI runner but have not yet been used by a person on a physical machine. Team automation depends on your chosen model and is not independently validated on real workflows. Platform support varies; physical Windows/macOS use, accessibility, and independent security validation remain incomplete. Read the [release notes](CHANGELOG.md#040-preview7--2026-12-15) and [platform evidence](docs/PLATFORM_SUPPORT.md).
 
 **New to local AI?** [Volunteer to test first-time setup](https://github.com/topherchris420/james/issues/45). If you’d like to take part, wait for the coordinator’s download before installing or reading the setup guide.
 
@@ -52,12 +52,15 @@ Explore with a model of your choosing, influence the inquiry by selecting which 
 <img src="docs/assets/james-octopus.webp" alt="Three Linux captures of the floating companion. A lavender octopus at rest, a blue octopus watching the countdown, and a coral octopus holding a bell after the timer finishes." width="900" />
 </p>
 
+<a id="what-preview7-adds"></a>
 <a id="what-preview6-adds"></a>
 <a id="what-preview5-adds"></a>
 <a id="what-preview4-adds"></a>
 <a id="on-main-after-preview4-unreleased"></a>
 
-**New in preview.6:** the interactive sculpted octopus with timer, reminders and a wave; **Team (Ctrl+7)** with four bounded assistants, scoped memory, inspected tasks, and exact-content file approval; and **Lab evidence interoperability** for compatible, explicitly enabled R.A.I.N. Lab instances. These features remain experimental and under your control. [Full changelog](CHANGELOG.md) · [Team guide](docs/TEAM.md) · [Lab guide](docs/LAB.md).
+**New in preview.7:** **instant actions** — type or dictate "press enter", `type "hello"` or "click at 640, 400" and James reads it itself, with no model, then shows it for review; **plain-language cautions** on the review card before a send, a payment, a terminal command or a sign-in, with an extra tick required for anything dangerous; a model can no longer propose typing a destructive shell command; and an unreadable saved session is kept instead of overwritten. Windows only for input. [Changelog](CHANGELOG.md#040-preview7--2026-12-15).
+
+**Also in preview.6:** the interactive sculpted octopus with timer, reminders and a wave; **Team (Ctrl+7)** with four bounded assistants, scoped memory, inspected tasks, and exact-content file approval; and **Lab evidence interoperability** for compatible, explicitly enabled R.A.I.N. Lab instances. These features remain experimental and under your control. [Full changelog](CHANGELOG.md) · [Team guide](docs/TEAM.md) · [Lab guide](docs/LAB.md).
 
 **Also in preview.5:** live Talk follow-ups, optional Google Cloud speech on Windows/macOS, multiple attachments, **Check it worked** for guidance, and guarded typing Undo on Windows. Step checks are advisory; Undo is a one-shot backspace attempt, not a general rollback.
 
@@ -89,14 +92,14 @@ You need **James + a running model server + a downloaded model**. James does not
 
 ### 1. Download the preview
 
-Choose a package from [v0.4.0-preview.6](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.6).
+Choose a package from [v0.4.0-preview.7](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7).
 
 | Your computer | Release asset |
 | --- | --- |
-| Windows 10/11, x64 | `James-0.4.0-preview.6-windows-x64-setup.exe` or `…-portable.exe` |
-| macOS 11+, Apple silicon or Intel | `James-0.4.0-preview.6-macos-universal.zip` |
-| Ubuntu 22.04+, Debian 12+, Mint 21+, x64 | `james_0.4.0-preview.6_amd64.deb` |
-| Other Linux x64, glibc 2.35+ | `James-0.4.0-preview.6-linux-x86_64.tar.gz` |
+| Windows 10/11, x64 | `James-0.4.0-preview.7-windows-x64-setup.exe` or `…-portable.exe` |
+| macOS 11+, Apple silicon or Intel | `James-0.4.0-preview.7-macos-universal.zip` |
+| Ubuntu 22.04+, Debian 12+, Mint 21+, x64 | `james_0.4.0-preview.7_amd64.deb` |
+| Other Linux x64, glibc 2.35+ | `James-0.4.0-preview.7-linux-x86_64.tar.gz` |
 
 Windows and macOS downloads are unsigned. Check `SHA256SUMS.txt` and the available build-provenance attestations on the release. These verify integrity and build origin, not software safety. **Windows ARM has no native package; x64 emulation is untested.** [Installation details](docs/INSTALLER.md) · [Platform support](docs/PLATFORM_SUPPORT.md).
 

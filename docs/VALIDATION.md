@@ -5,6 +5,27 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Instant actions and review cautions (2026-12-15)
+
+**Candidate:** PR #48 head `63169c7`, merged to `main` as `4bdc357` and
+released in 0.4.0-preview.7.
+[Desktop CI run 49640442288](https://github.com/topherchris420/james/actions/runs/49640442288)
+passed on Windows, macOS and Ubuntu, with Linux packaging; core CI passed with
+Rust 1.85 and stable on all three.
+
+| Check | Observed |
+| --- | --- |
+| `james-gate` grammar, cautions and shell check | 20 unit tests on all three CI systems: key, typing and click phrasings; task-like phrases left to the model; shortcuts and unsupported keys refused with a reason; about 50 destructive and 25 ordinary shell strings; every caution category; untrusted titles cleaned and capped |
+| Desktop flow | State tests on all three systems: an instant request is proposed with no model request and nothing added to the conversation; a refused request never passes for an older waiting review; a danger caution requires the tick even for the person's own action |
+| Review screen (Windows runner) | GUI tests through AccessKit: the caution panel for a `cmd.exe` target and none for an ordinary key; the Instant hint, its screenshot-first and refusal wording, and Suggest one action producing the review; Deny clears it |
+| Model refusal | A model's proposal to type `rm -rf ~`, `del /s /q C:\Users` or `powershell -enc …` is refused before review |
+
+Not covered: a person using instant actions or reading the cautions on a
+physical machine, any real input sent to another app, real window titles of
+mail, chat, checkout or sign-in pages, and dictation into the message box.
+The cautions are heuristics on program names and titles and were checked
+only against the fixtures above.
+
 ## Windows ARM64 desktop rehearsal (2026-12-01)
 
 **Candidate:** main commit `c8929f6aea6df3643e37d788d7d3babdb7de4363`,

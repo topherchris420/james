@@ -45,6 +45,11 @@
     <display_length compare="ge">760</display_length>
   </requires>
   <releases>
+    <release version="0.4.0~preview.7" type="development" date="2026-12-15">
+      <description>
+        <p>Instant actions for simple requests such as "press enter" without a model, plain-language risk cautions on the review card, refusal of destructive shell typing proposed by a model, and unreadable saved sessions kept rather than overwritten. Developer preview; validation limitations remain.</p>
+      </description>
+    </release>
     <release version="0.4.0~preview.6" type="development" date="2026-11-23">
       <description>
         <p>The interactive floating octopus, a bounded four-assistant Team workspace with reviewed writes, and opt-in R.A.I.N. Lab evidence interoperability. Developer preview; validation limitations remain.</p>

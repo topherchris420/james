@@ -11,6 +11,18 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+Nothing yet.
+
+## 0.4.0-preview.7 — 2026-12-15
+
+This developer preview adds instant actions and James's own risk cautions to
+reviewed computer input, refuses a model's destructive shell typing, and
+keeps an unreadable saved session instead of overwriting it. Instant actions
+and cautions are checked by automated tests, including GUI tests on the
+Windows CI runner; no person has used them on a physical machine yet, and no
+real input was sent in testing. Saved data: readable sessions open
+unchanged; see the first session entry below for the only new files.
+
 - **Instant actions: ask plainly, no model needed (Windows).** Typed or
   dictated into the message box, "press
   enter", "hit tab", "escape", "next field", `type "see you at 5"` and
@@ -54,6 +66,9 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
   the team is reopened, which sets the fragment aside.
 - The README and architecture notes no longer call the Team and the Lab
   evidence interface unreleased; both shipped in preview.6.
+- Documentation only: materials for independent first-time testers, a
+  paired Windows dictation benchmark script, a recorded Windows ARM64
+  rehearsal, and separate beta and production evidence gates.
 
 ## 0.4.0-preview.6 — 2026-11-23
 
