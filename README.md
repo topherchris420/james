@@ -231,7 +231,7 @@ The smaller library crates retain Rust 1.85 support. The Team's journal is an ap
 | **Automated tests** | Application contracts, parsing, review/refusal paths, and headless GUI behavior on the tested commit and runner |
 | **Still to validate** | Physical Windows/macOS use, real approved input into target apps, microphone workflows, screen readers, live Shepherd, and independent security assurance |
 
-A green badge is a regression-check result, not a guarantee of model accuracy or everyday desktop reliability. The dated readiness assessment is an earlier release baseline; it is not a new score for preview.6.
+A green badge is a regression-check result, not a guarantee of model accuracy or everyday desktop reliability. The dated readiness assessment is an earlier release baseline; it is not a new score for preview.7.
 
 [Validation ledger](docs/VALIDATION.md) · [Readiness assessment](docs/END_USER_READINESS.md) · [Platform matrix](docs/PLATFORM_SUPPORT.md) · [Acceptance scenarios](docs/ACCEPTANCE_TESTS.md)
 
