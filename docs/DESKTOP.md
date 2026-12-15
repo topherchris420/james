@@ -191,9 +191,11 @@ time, only after you approve exactly that input:
    doesn't read like a task), and "click at X, Y" in screenshot pixels. While
    the box holds one, an **Instant:** line under it says what James
    understood, and **Suggest one action** proposes it at once, with no model,
-   network or vision model needed. It is reviewed like an action you picked
+   network or vision model needed. A fresh screenshot is still required, so
+   James knows which window the input is meant for. It is reviewed like an action you picked
    by hand. Shortcuts (Ctrl+S), right and double clicks, and other keys are
-   answered at once with a plain reason instead of being sent to a model.
+   answered at once, under the message box as you type, with a plain reason
+   instead of being sent to a model.
    Anything else ("type a reply to Anna", "click Save") goes to the model as
    before.
 2. **Review.** Computer control shows the exact input (typing in full, in a

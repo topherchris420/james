@@ -1194,6 +1194,11 @@ mod review_screen {
         h.get_by_label("Deny").click();
         frames(&mut h, 2);
         assert!(h.state().pending.is_none());
+        // An input James can't send is explained while it is typed.
+        h.state_mut().draft = "press ctrl+s".into();
+        frames(&mut h, 2);
+        assert!(h.query_by_label_contains("one key at a time").is_some());
+        assert!(h.query_by_label_contains("Instant:").is_none());
     }
 
     #[test]

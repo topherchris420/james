@@ -687,28 +687,30 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
             ui.close_menu();
     }
     let can_act = james_platform::can_control_input();
-    // A request James reads itself needs no model, so no vision model either.
-    let instant = instant_action(app);
+    let instant = james_gate::instant::read(&app.draft);
     let hover = match &instant {
-        Some(action) => format!(
+        Some(james_gate::instant::Reading::Action(action)) => format!(
             "James understands this itself: {}. No model is asked. You still review it and choose Allow once.",
             crate::review::describe_short(action)
         ),
+        Some(james_gate::instant::Reading::Unsupported(why)) => why.clone(),
         None => "The model proposes one click, key or text for you to review. Nothing happens until you choose Allow once.".to_owned(),
     };
+    // A request James reads itself needs no model, so no vision model either.
+    let needs_vision = instant.is_none();
     if ui
         .add_enabled(
             !busy
                 && app.screen.is_some()
                 && can_act
-                && (sees || instant.is_some())
+                && (sees || !needs_vision)
                 && !app.recovery.needs_check(),
             egui::Button::new("Suggest one action"),
         )
         .on_hover_text(hover)
         .on_disabled_hover_text(if !can_act {
             "Computer input is Windows-only for now. Use Guide me instead."
-        } else if !sees {
+        } else if needs_vision && !sees {
             image_hint.as_str()
         } else if app.recovery.needs_check() {
             "Check the last action on Computer control first."
@@ -731,29 +733,26 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
     }
 }
 
-/// The action James reads from the message box by itself, if the box holds
-/// an instant request such as "press enter" or `type "hello"`.
-fn instant_action(app: &JamesApp) -> Option<james_platform::Action> {
-    match james_gate::instant::read(&app.draft)? {
-        james_gate::instant::Reading::Action(action) => Some(action),
-        james_gate::instant::Reading::Unsupported(_) => None,
-    }
-}
-
-/// One line under the message box while it holds an instant request, so the
-/// person sees what James understood before asking for it.
+/// One line under the message box while it holds an instant request: what
+/// James understood, before anything is asked for, or why James can't send
+/// it.
 fn instant_hint(app: &JamesApp, ui: &mut egui::Ui) {
     if !james_platform::can_control_input() || app.busy() {
         return;
     }
-    let Some(action) = instant_action(app) else {
-        return;
-    };
-    let text = format!(
-        "Instant: {}. James understands this without a model; Suggest one action puts it up for review.",
-        crate::review::describe_short(&action)
-    );
-    ui.label(RichText::new(text).small().color(theme::accent(ui)));
+    match james_gate::instant::read(&app.draft) {
+        Some(james_gate::instant::Reading::Action(action)) => {
+            let text = format!(
+                "Instant: {}. James understands this without a model; Suggest one action puts it up for review.",
+                crate::review::describe_short(&action)
+            );
+            ui.label(RichText::new(text).small().color(theme::accent(ui)));
+        }
+        Some(james_gate::instant::Reading::Unsupported(why)) => {
+            ui.label(RichText::new(why).small().color(ui.visuals().warn_fg_color));
+        }
+        None => {}
+    }
 }
 
 /// The message box and the buttons under it. Stop is first and prominent

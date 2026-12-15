@@ -92,6 +92,13 @@ pub fn cautions(action: &Action, target: Option<&Target>) -> Vec<Caution> {
                 "{app} sends messages: Enter or a click can send one, and a sent message can't be taken back."
             )))
         }
+        (Action::Key { key: Key::Enter } | Action::Click { .. }, Some(Place::WebMessaging)) => {
+            // Named by its title: the browser itself is not what sends.
+            let title = target.map(|t| t.title.as_str()).unwrap_or_default();
+            out.push(Caution::danger(format!(
+                "“{title}” looks like mail or chat: Enter or a click can send a message, and a sent message can't be taken back."
+            )))
+        }
         (Action::Key { key: Key::Delete }, Some(Place::Files)) => out.push(Caution::notice(
             "In File Explorer, Delete moves the selected files to the Recycle Bin.",
         )),
@@ -110,8 +117,9 @@ pub fn cautions(action: &Action, target: Option<&Target>) -> Vec<Caution> {
             "The window title mentions “{word}”: a click or Enter here could place an order or make a payment."
         )));
     }
+    let messaging = matches!(kind.place, Some(Place::Messaging | Place::WebMessaging));
     if presses
-        && kind.place != Some(Place::Messaging)
+        && !messaging
         && let Some(word) = &kind.sending
     {
         out.push(Caution::danger(format!(
@@ -132,7 +140,10 @@ pub fn cautions(action: &Action, target: Option<&Target>) -> Vec<Caution> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Place {
     Terminal,
+    /// A mail or chat program.
     Messaging,
+    /// Mail or chat in a browser, recognised by the window title.
+    WebMessaging,
     Files,
 }
 
@@ -151,8 +162,10 @@ fn kind_of(target: &Target) -> Kind {
     let title = target.title.to_lowercase();
     let place = if TERMINALS.contains(&program) {
         Some(Place::Terminal)
-    } else if MESSAGING.contains(&program) || mentions(&title, &MESSAGING_TITLES).is_some() {
+    } else if MESSAGING.contains(&program) {
         Some(Place::Messaging)
+    } else if mentions(&title, &MESSAGING_TITLES).is_some() {
+        Some(Place::WebMessaging)
     } else if program == "explorer" {
         Some(Place::Files)
     } else {
@@ -250,7 +263,7 @@ const PAYMENT: [&str; 12] = [
 
 const SENDING: [&str; 5] = ["compose", "new message", "reply", "forward", "publish"];
 
-const SIGN_IN: [&str; 9] = [
+const SIGN_IN: [&str; 11] = [
     "sign in",
     "sign-in",
     "log in",
@@ -259,17 +272,23 @@ const SIGN_IN: [&str; 9] = [
     "verification code",
     "two-factor",
     "2-step",
-    "authenticat",
+    "authentication",
+    "authenticator",
+    "authenticate",
 ];
 
-/// The first of `words` found in `title` at a word start.
+/// The first of `words` found in `title` as a whole word or phrase (a plural
+/// "s" allowed), so "Payments" counts and "Publisher" or "Prepayments" don't.
 fn mentions(title: &str, words: &[&str]) -> Option<String> {
+    let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
     words
         .iter()
         .find(|word| {
-            title
-                .match_indices(**word)
-                .any(|(at, _)| at == 0 || !title[..at].ends_with(|c: char| c.is_alphanumeric()))
+            title.match_indices(**word).any(|(at, found)| {
+                let after = &title[at + found.len()..];
+                let after = after.strip_prefix('s').unwrap_or(after);
+                boundary(title[..at].chars().next_back()) && boundary(after.chars().next())
+            })
         })
         .map(|word| (*word).to_owned())
 }
@@ -359,18 +378,52 @@ mod tests {
 
     #[test]
     fn sends_are_flagged_in_mail_and_chat_apps_and_web_mail() {
-        for target in [
-            window("slack.exe", "general - Acme"),
-            window("OUTLOOK.EXE", "Inbox - me@example.com"),
-            window("chrome.exe", "Inbox (3) - Gmail"),
+        for (target, said) in [
+            (
+                window("slack.exe", "general - Acme"),
+                "slack sends messages",
+            ),
+            (
+                window("OUTLOOK.EXE", "Inbox - me@example.com"),
+                "OUTLOOK sends messages",
+            ),
+            (
+                window("chrome.exe", "Inbox (3) - Gmail"),
+                "“Inbox (3) - Gmail” looks like mail or chat",
+            ),
         ] {
             let found = texts(&ENTER, Some(&target));
-            assert!(found[0].contains("sends messages"), "{target:?}: {found:?}");
-            assert!(
-                texts(&Action::Click { x: 1, y: 1 }, Some(&target))[0].contains("sends messages")
-            );
+            assert!(found[0].starts_with(said), "{target:?}: {found:?}");
+            assert!(texts(&Action::Click { x: 1, y: 1 }, Some(&target))[0].starts_with(said));
             assert!(texts(&Action::Key { key: Key::Down }, Some(&target)).is_empty());
         }
+        // The browser is never named as the sender, and a "reply" in a mail
+        // title adds no second caution.
+        let web = texts(&ENTER, Some(&window("msedge.exe", "Reply - Outlook")));
+        assert_eq!(web.len(), 1, "{web:?}");
+        assert!(!web[0].contains("msedge"));
+    }
+
+    #[test]
+    fn title_words_match_whole_words_and_plurals_only() {
+        let click = Action::Click { x: 1, y: 1 };
+        for title in [
+            "Microsoft Publisher",
+            "Composer settings",
+            "Prepayments.docx",
+            "Bloginbox",
+        ] {
+            assert!(
+                texts(&click, Some(&window("app.exe", title))).is_empty(),
+                "{title}"
+            );
+        }
+        assert!(!texts(&click, Some(&window("app.exe", "Payments - Bank"))).is_empty());
+        assert!(!texts(&click, Some(&window("app.exe", "Publish post"))).is_empty());
+        let code = Action::TypeText {
+            text: "123456".into(),
+        };
+        assert!(!texts(&code, Some(&window("app.exe", "Authenticator"))).is_empty());
     }
 
     #[test]
