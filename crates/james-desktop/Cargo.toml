@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 james-agents = { path = "../james-agents" }
 james-core = { path = "../james-core" }
+james-gate = { path = "../james-gate" }
 james-platform = { path = "../james-platform" }
 james-lab = { path = "../james-lab" }
 james-loopback = { path = "../james-loopback" }

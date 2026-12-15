@@ -1347,6 +1347,14 @@ impl JamesApp {
         if text.is_empty() {
             return false;
         }
+        // A plain request James understands itself ("press enter", `type
+        // "hi"`) becomes a proposal at once: no model, no network, the same
+        // review and Allow once as an action the person picked by hand.
+        if mode == Ask::Plan
+            && let Some(reading) = james_gate::instant::read(&text)
+        {
+            return self.instant(reading, &text);
+        }
         let port = match numeric_port(&self.port) {
             Ok(v) => v,
             Err(e) => {
@@ -2411,6 +2419,32 @@ impl JamesApp {
             review_note: None,
         });
         self.page = Page::Actions;
+    }
+    /// Puts an instant action on the review card, or says plainly why James
+    /// can't send it. Returns whether a proposal is now waiting for review.
+    fn instant(&mut self, reading: james_gate::instant::Reading, request: &str) -> bool {
+        let action = match reading {
+            james_gate::instant::Reading::Action(action) => action,
+            james_gate::instant::Reading::Unsupported(why) => {
+                self.tell(Tone::Warn, why);
+                return false;
+            }
+        };
+        // Clicks land in primary-screen pixels, as for Suggest one action.
+        if matches!(action, Action::Click { .. })
+            && self.screen.as_ref().is_some_and(|s| !s.from_primary)
+        {
+            self.fail("Clicks work on your primary monitor. Capture the primary display first.");
+            self.page = Page::Screen;
+            return false;
+        }
+        self.propose(action, james_gate::instant::rationale(request), false);
+        if self.pending.is_none() {
+            return false;
+        }
+        self.draft.clear();
+        self.info("Understood without a model. Review the action on Computer control; nothing happens until you choose Allow once.");
+        true
     }
     /// Runs a second model pass over a model-proposed action before it reaches
     /// the review card, so the person sees a short critique with the action.

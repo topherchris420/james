@@ -557,6 +557,36 @@ fn recovery_ui(app: &mut JamesApp, ui: &mut egui::Ui) {
     ui.add_space(8.0);
 }
 
+/// James's own cautions about the action on the review card: what it can
+/// tell from the exact action and the window's program and title, framed so
+/// they read as James's checks, not a model's, and never as a guarantee.
+fn cautions_ui(ui: &mut egui::Ui, action: &Action, target: Option<&james_platform::Target>) {
+    use james_gate::risk::{Level, cautions};
+    let found = cautions(action, target);
+    if found.is_empty() {
+        return;
+    }
+    let danger = found.iter().any(|c| c.level == Level::Danger);
+    let color = if danger {
+        ui.visuals().error_fg_color
+    } else {
+        ui.visuals().warn_fg_color
+    };
+    egui::Frame::group(ui.style())
+        .stroke(egui::Stroke::new(1.5_f32, color))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(if danger { "Before you allow this" } else { "Worth knowing" })
+                    .strong()
+                    .color(color),
+            );
+            for caution in &found {
+                ui.label(format!("• {}", caution.text));
+            }
+            ui.small("James's own checks of this action and the window's name. They can miss things; judge the action yourself.");
+        });
+}
+
 pub fn actions(app: &mut JamesApp, ui: &mut egui::Ui) {
     ui.heading("Computer control");
     // A record must always be reviewable, whatever this platform can do now.
@@ -791,7 +821,7 @@ pub fn actions(app: &mut JamesApp, ui: &mut egui::Ui) {
                 );
             }
         });
-        ui.small("Or capture your screen and press Suggest one action under the message box to let a vision model propose one.");
+        ui.small("Or capture your screen and press Suggest one action under the message box to let a vision model propose one. Short requests such as “press enter”, “type \"hello\"” or “click at 640, 400” need no model: James reads them itself.");
     });
     ui.separator();
     let Some(pending) = &app.pending else {
@@ -818,6 +848,7 @@ pub fn actions(app: &mut JamesApp, ui: &mut egui::Ui) {
             );
         }
     }
+    cautions_ui(ui, &pending.proposal.action, pending.target.as_ref());
     if let Some(note) = &pending.review_note {
         // A second model pass's check, framed and labelled so it never reads
         // as James's own guarantee.

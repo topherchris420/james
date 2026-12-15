@@ -11,6 +11,27 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- **Instant actions: say it plainly, no model needed (Windows).** "press
+  enter", "hit tab", "escape", "next field", `type "see you at 5"` and
+  "click at 640, 400" are read by James itself. An **Instant:** line under the
+  message box shows what it understood, and **Suggest one action** puts the
+  action straight on the review card: no model call, no network, no vision
+  model. It is reviewed and gated exactly like an action picked by hand.
+  Requests James can't send (Ctrl+S, right or double clicks, F5) get a plain
+  reason at once; anything else still goes to the model.
+- **The review card names the risk.** James adds its own cautions, worked out
+  from the exact action and the window's program and title: typing or Enter
+  in a terminal, Enter or a click in a mail or chat app (desktop or web), a
+  click on a checkout or payment page, typing on a sign-in page, a payment
+  card number, Delete in File Explorer. Window titles can add cautions, never
+  remove one.
+- **A model can no longer propose typing a destructive shell command.**
+  `rm -rf`, `sudo`, `del /s`, `format C:`, `diskpart`, `Remove-Item`,
+  `curl … | sh`, `powershell -enc` and similar are refused before review,
+  even inside `cmd /c "…"`. You can still type such text yourself, with a
+  warning.
+- New crate `james-gate` holds both (ADR 011). Instant actions and the risk
+  rules adapt ideas from Freefall; see PROVENANCE.md.
 - **An unreadable saved session is kept, not overwritten.** When
   `session.json` cannot be read (damaged, too large, or saved by a version of
   James with a value this one does not know, as after going back to an older

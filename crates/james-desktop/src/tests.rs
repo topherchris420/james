@@ -539,3 +539,113 @@ fn history_is_trimmed_to_fit_a_known_context_window() {
     // A window too small for anything sends no history rather than failing.
     assert_eq!(history_budget(Some(100), 10_000), 0);
 }
+
+/// An app with a fresh 100 x 100 screenshot and no model at all, so any
+/// request that reaches for a model fails visibly.
+fn app_with_screen(name: &str, from_primary: bool) -> (JamesApp, PathBuf) {
+    let dir = session::scratch_dir(name);
+    let mut app = JamesApp::new(dir.join("session.json"));
+    app.model.clear();
+    let ctx = egui::Context::default();
+    let _ = ctx.run(egui::RawInput::default(), |_| {});
+    app.screen = Some(Screen {
+        capture: Screenshot {
+            png: Vec::new(),
+            width: 100,
+            height: 100,
+            target: None,
+            james_hidden: Some(true),
+        },
+        texture: ctx.load_texture(
+            "test-screen",
+            egui::ColorImage::new([4, 4], egui::Color32::WHITE),
+            egui::TextureOptions::LINEAR,
+        ),
+        at: Instant::now(),
+        selection: None,
+        from_primary,
+    });
+    (app, dir)
+}
+
+#[test]
+fn instant_requests_are_reviewed_without_asking_a_model() {
+    let (mut app, dir) = app_with_screen("instant", true);
+    for (said, expected) in [
+        ("press enter", Action::Key { key: Key::Enter }),
+        (
+            "James, type \"see you at 5\"",
+            Action::TypeText {
+                text: "see you at 5".into(),
+            },
+        ),
+        ("click at 40, 60", Action::Click { x: 40, y: 60 }),
+    ] {
+        app.pending = None;
+        app.draft = said.into();
+        assert!(app.send(Ask::Plan), "{said:?}: {}", app.status);
+        let pending = app.pending.as_ref().expect("a proposal waits for review");
+        assert_eq!(pending.proposal.action, expected);
+        assert!(!pending.from_model, "James, not a model, read {said:?}");
+        assert!(pending.proposal.rationale.contains("no model was asked"));
+        assert!(app.worker.is_none(), "nothing was sent to a model");
+        assert!(app.messages.is_empty(), "nothing joins the conversation");
+        assert!(app.draft.is_empty());
+        assert_eq!(app.page, Page::Actions);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn instant_requests_james_cannot_send_say_why_and_tasks_still_go_to_the_model() {
+    let (mut app, dir) = app_with_screen("instant-refusals", true);
+    app.draft = "press ctrl+s".into();
+    assert!(!app.send(Ask::Plan));
+    assert!(app.pending.is_none());
+    assert!(app.status.contains("one key at a time"), "{}", app.status);
+    assert_eq!(app.draft, "press ctrl+s", "the request is kept to edit");
+    // A task is for the model, and this app has none.
+    app.draft = "type a reply to Anna".into();
+    assert!(!app.send(Ask::Plan));
+    assert!(
+        app.status.contains("Choose a loaded model"),
+        "{}",
+        app.status
+    );
+    assert!(app.pending.is_none());
+    // Typing past James's limit is refused by the same check as any action.
+    app.draft = format!("type \"{}\"", "x".repeat(1001));
+    assert!(!app.send(Ask::Plan));
+    assert!(app.pending.is_none());
+    // Coordinates outside the screenshot never reach review.
+    app.draft = "click at 400, 10".into();
+    assert!(!app.send(Ask::Plan));
+    assert!(
+        app.status.contains("outside the primary screen"),
+        "{}",
+        app.status
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn instant_clicks_need_the_primary_monitor_and_a_fresh_screen() {
+    let (mut app, dir) = app_with_screen("instant-primary", false);
+    app.draft = "click at 10, 10".into();
+    assert!(!app.send(Ask::Plan));
+    assert!(app.pending.is_none());
+    assert!(app.status.contains("primary monitor"), "{}", app.status);
+    // A key has no position, so another monitor's screenshot is fine.
+    app.draft = "press tab".into();
+    assert!(app.send(Ask::Plan));
+    app.pending = None;
+    app.screen = None;
+    app.draft = "press tab".into();
+    assert!(!app.send(Ask::Plan));
+    assert!(
+        app.status.contains("Capture a screen first"),
+        "{}",
+        app.status
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
