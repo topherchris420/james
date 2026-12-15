@@ -1180,10 +1180,21 @@ mod review_screen {
     #[test]
     fn an_instant_request_is_shown_before_it_is_reviewed() {
         let mut h = harness(james(Some("gemma3:4b")));
-        with_screen(&mut h);
         h.press_key_modifiers(egui::Modifiers::COMMAND, egui::Key::Num1);
         h.state_mut().draft = "press enter".into();
         frames(&mut h, 2);
+        // Without a screenshot the hint says what to do first.
+        assert!(
+            h.query_by_label_contains("Capture a screen first")
+                .is_some()
+        );
+        assert!(h.get_by_label("Suggest one action").is_disabled());
+        with_screen(&mut h);
+        frames(&mut h, 2);
+        assert!(
+            h.query_by_label_contains("Capture a screen first")
+                .is_none()
+        );
         assert!(h.query_by_label_contains("Instant: Press Enter.").is_some());
         h.get_by_label("Suggest one action").click();
         frames(&mut h, 2);

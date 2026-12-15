@@ -742,8 +742,19 @@ fn instant_hint(app: &JamesApp, ui: &mut egui::Ui) {
     }
     match james_gate::instant::read(&app.draft) {
         Some(james_gate::instant::Reading::Action(action)) => {
+            // The review needs a fresh screenshot to name the target window,
+            // so say so rather than point at a disabled button.
+            let fresh = app
+                .screen
+                .as_ref()
+                .is_some_and(|s| s.at.elapsed() <= crate::SCREEN_MAX_AGE);
+            let next = if fresh {
+                "Suggest one action puts it up for review."
+            } else {
+                "Capture a screen first, so James knows which window it is for; then Suggest one action puts it up for review."
+            };
             let text = format!(
-                "Instant: {}. James understands this without a model; Suggest one action puts it up for review.",
+                "Instant: {}. James understands this without a model. {next}",
                 crate::review::describe_short(&action)
             );
             ui.label(RichText::new(text).small().color(theme::accent(ui)));

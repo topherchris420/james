@@ -11,7 +11,8 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
-- **Instant actions: say it plainly, no model needed (Windows).** "press
+- **Instant actions: ask plainly, no model needed (Windows).** Typed or
+  dictated into the message box, "press
   enter", "hit tab", "escape", "next field", `type "see you at 5"` and
   "click at 640, 400" are read by James itself. An **Instant:** line under the
   message box shows what it understood, and **Suggest one action** puts the
