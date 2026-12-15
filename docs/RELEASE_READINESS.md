@@ -22,7 +22,7 @@ short checklist.
 | LM Studio | Fixtures only; **needs a real run** |
 | First-run setup | Real Ollama and llama.cpp in a container; GUI tests on all three CI systems |
 | Screen capture, speech and whisper.cpp on macOS and Linux | Implemented; Linux X11 capture run in a container; no microphone, Wayland or Mac tested |
-| Computer input | Windows only. Review, Deny and countdown Cancel GUI-tested on the Windows runner, where the helper also refuses a wrong target window. **No real input sent in 0.4.0 testing.** macOS and Linux: not implemented, explained in the app |
+| Computer input | Windows only. Review, Deny and countdown Cancel GUI-tested on the Windows runner, where the helper also refuses a wrong target window; since preview.7 also instant actions and the review card's cautions. **No real input sent in 0.4.0 testing.** macOS and Linux: not implemented, explained in the app |
 | Recovery of an unchecked action | Automated; a 0.3 record recovered after a real Linux upgrade. No real Windows crash |
 | Accessibility | AccessKit enabled; keyboard, contrast and 1x-2x/100-200% layouts tested automatically. **No screen reader or human test** |
 | Data protection | Owner-only files and history controls verified on Linux; not encrypted; Windows permissions unchecked |
