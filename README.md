@@ -15,9 +15,9 @@ Chat, talk, explore your screen, and work with documents — with context you ca
 
 Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No James account required
 
-<a href="docs/assets/marketing/james-film.mp4"><img src="docs/assets/marketing/james-film.jpg" alt="Play Can you see a sound? A James short film about patterns in vibrating sand." width="1000" /></a>
+<a href="docs/assets/marketing/james-film.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/marketing/james-film.jpg" /><img src="docs/assets/marketing/james-film.webp" alt="Can you see a sound? James compares two patterns in vibrating sand. Watch the film with sound." width="896" /></picture></a>
 
-**[Watch Can you see a sound?](docs/assets/marketing/james-film.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/refs/heads/main/docs/assets/marketing/james-film.mp4) · 33 seconds · 1080p
+**Can you see a sound?** · [Watch with sound](docs/assets/marketing/james-film.mp4) · [Download MP4](https://github.com/topherchris420/james/raw/refs/heads/main/docs/assets/marketing/james-film.mp4) · 33 seconds · 1080p
 
 <sub>Did a higher note change the pattern in the sand? James spots another variable in the lab notes. The film uses illustrative patterns and a scripted example in the James desktop interface. <a href="docs/assets/marketing/README.md#can-you-see-a-sound">Read the visual transcript</a>.</sub>
 

@@ -73,4 +73,4 @@ At publication, the two WebP assets total approximately 205 KiB, compared with a
 
 The desktop sequence uses a scripted conversation captured through the James test harness. The standing wave patterns illustrate the question. They do not represent measurements at either frequency. The instrument is a fictional 3D model created for this film. The closing animation uses the project’s [Blender sculpture](../../../scripts/render-companion.py).
 
-The original 4K animation was rendered at 24 frames per second. The README links to a smaller 1080p H.264 copy with a stereo AAC score.
+The original 4K animation was rendered at 24 frames per second. The [silent loop](james-film.webp) shows the entire film at 896 × 504 and 12 frames per second. Browsers that honor the reduced motion setting can show the [still poster](james-film.jpg) instead. [Watch with sound](james-film.mp4) opens the 1080p H.264 version with a stereo AAC score.
