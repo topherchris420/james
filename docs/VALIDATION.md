@@ -1,5 +1,7 @@
 # Implementation validation
 
+[Plate experiment and document follow-ups, 16 December 2026](REQUEST_EVIDENCE.md#plate-experiment-and-document-follow-ups-2026-12-16) records two uncited answers from a local model and how James handled them.
+
 This ledger records what was actually checked, where, and what was found,
 newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)

@@ -65,7 +65,12 @@ pub fn ui(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context) {
     progress(ui, app.setup.step);
     ui.add_space(10.0);
     match app.setup.step {
-        SetupStep::Welcome | SetupStep::Done => welcome(app, ui),
+        SetupStep::Welcome | SetupStep::Done => {
+            if crate::investigation::welcome(ui, app.prefs.reduce_motion) {
+                return;
+            }
+            welcome(app, ui);
+        }
         SetupStep::ModelApp => model_app(app, ui),
         SetupStep::Connect => connect(app, ui),
         SetupStep::Test => test(app, ui),

@@ -200,7 +200,7 @@ fn message_ui(app: &mut JamesApp, ui: &mut egui::Ui, index: usize, last_answer: 
                 if !user && last_answer {
                     again = ui
                         .add_enabled(!busy, egui::Button::new("Ask again").small())
-                        .on_hover_text("Send your last question again and replace this answer. Documents, Lab context and screenshots from the earlier request are not restored; reattach documents for a source-based follow-up.")
+                        .on_hover_text("Send your last question again and replace this answer. Files and screenshots are excluded. Ongoing Lab sharing still applies.")
                         .clicked();
                 }
                 if !user {
@@ -566,6 +566,7 @@ fn context_menu(app: &mut JamesApp, ui: &mut egui::Ui, hidden_context: usize) {
             app.page = Page::Screen;
             ui.close_menu();
         }
+        crate::investigation::sample_action(app, ui, true);
         if ui.button("R.A.I.N. Lab…").clicked() {
             app.page = Page::Lab;
             ui.close_menu();
@@ -997,7 +998,7 @@ pub fn composer(app: &mut JamesApp, ctx: &egui::Context) {
                     }
                 });
                 ui.small("These exact contents will be sent to the model service with your next chat question. The service may relay them elsewhere.");
-                if ui.button("Attach selected files").clicked() { attach = true; }
+                if ui.add_enabled(!app.busy(), egui::Button::new("Attach selected files")).clicked() { attach = true; }
                 if ui.button("Discard workspace preview").clicked() { app.workspace_pending = None; }
             }
             if let Some(snapshot) = &app.workspace_context {

@@ -17,6 +17,28 @@ recognized references in that scan says so. A reference that locates real lines 
 **not** establish that those lines support the claim, that the document is true,
 or that the model has cited every factual claim. Check the text yourself.
 
+## Follow up on a passage
+
+**Development build only.** Under **Check the sources**, expand a located
+reference and select **Attach cited lines**. If the model missed a passage or
+provided no references, open **Read** beside the source name. Choose the
+first and last line, check the preview, then use **Attach selected lines**.
+James warns if the scan stopped before later citation candidates.
+
+The excerpt is a new attachment made from the original snapshot. The file
+on disk is never reopened. Its label records the original range and source
+name. The next request numbers the excerpt from line 1 and assigns its own
+source ID. The text stays in the document section, separate from your draft.
+No message goes out until you send one. Review the other attachments and
+conversation history too, as earlier answers can quote material outside the
+selected range.
+
+Forgetting request evidence does not remove an excerpt already attached to
+the composer. Remove it there separately. A stopped or failed chat restores
+the selected files and workspace snapshot for review. Check them before
+sending another question. Voice questions and **Ask again** leave a typed
+draft's files alone. Ongoing Lab sharing still applies when enabled.
+
 ## Inspect a request
 
 Choose **Request evidence** in the conversation toolbar (**Options** in a narrow
@@ -97,3 +119,26 @@ history search. They test application behavior, not whether a real model follows
 the citation instructions. Real local-model answer quality and physical Windows
 and macOS usability still require independent trials.
 
+
+## Plate experiment and document follow-ups (2026-12-16)
+
+Development source based on `85ee805`. A Linux virtual display ran the native
+desktop with an isolated profile. The offline walkthrough displayed both
+numbered lines and updated the waveform and comparison when trial C changed.
+The [capture](assets/james-first-investigation.png) shows the scripted example.
+
+On the same virtual display, a separate profile connected to llama.cpp build
+13361 serving SmolLM2 360M on loopback, with a 4,096-token context, seed 7
+and temperature zero. The short film question produced a denial that the
+pattern changed. With the added request to compare and cite both observations,
+the model instead attributed the change to pitch alone. Both replies lacked
+references and missed the confounding change in volume. James flagged the
+missing references. Opening **Compare with the film** showed the example
+separately and left the actual answer in place. These runs check the interface
+and illustrate model error. They do not measure general model accuracy.
+
+Reproduce the scripted GUI checks with
+`cargo test -p james-desktop --locked investigation_flow`. They cover the
+offline controls, manual sending, missing references, source reuse, draft
+isolation, cancellation and recovery of the original bytes after a file edit.
+Physical desktop and screen reader testing remain open.

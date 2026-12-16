@@ -21,6 +21,8 @@ Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No
 
 <sub>Did a higher note change the pattern in the sand? James spots another variable in the lab notes. The film uses illustrative patterns and a scripted example in the James desktop interface. <a href="docs/assets/marketing/README.md#can-you-see-a-sound">Read the visual transcript</a>.</sub>
 
+**Try the film’s experiment in the [development build](#under-the-hood).** Choose **Try without a model** on the welcome screen. Read the two observations and design a third trial. After setup, **Load sample question** lets you compare your own model’s reasoning with the film. [See the walkthrough](docs/GETTING_STARTED.md#try-the-plate-experiment). This feature is unreleased.
+
 <img src="docs/assets/james-conversation.png" alt="Recorded James desktop conversation on Linux, with Gemma 3 4B served by Ollama. The interface shows conversation, screen context, computer control, Lab and settings navigation." width="1000" />
 
 <sub>Actual application capture from the 12 October 2026 Linux validation session; the interface predates preview.5. The model's answer is a demonstration, not a verified scientific finding. <a href="docs/VALIDATION.md#end-user-release-session-2026-10-12">Read the session record</a>.</sub>

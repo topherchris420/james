@@ -24,6 +24,31 @@ No terminal is needed if you use LM Studio.
 > apps on Linux, but not yet on a physical Windows PC or Mac by a person. See
 > [what has been verified](END_USER_READINESS.md).
 
+## Try the plate experiment
+
+**Development build only.** Before installing a model, choose **Try without a model**
+on the welcome screen. The two sand patterns illustrate the fictional notes in
+the film. The answer is scripted. The exercise makes no model request and
+leaves your chat history and setup progress alone.
+
+1. Select **Check the cited lines**. Which two settings changed together?
+2. In **Design trial C**, try 440 Hz at soft volume. Compare C with A.
+   Now try 220 Hz at loud volume and compare C with B. Both pairs vary pitch
+   while keeping volume fixed. The waveform illustrates your settings.
+   James does not predict a third pattern.
+3. Choose **Back to setup** to connect your own model.
+
+![James on Linux showing both observations and trial C set to 440 Hz at soft volume](assets/james-first-investigation.png)
+
+After setup, open an empty conversation and choose **Load sample question**.
+In a small window, use **Add context** and **Try the plate experiment**.
+Start with a blank draft and no other selected context. Inspect
+`plate-notes.txt`, edit the question if you like, then choose **Send**.
+The usual model privacy and history settings apply. A model may miss the
+change in volume or cite nothing. Under **Check the sources**, open **Read S1**
+to see the original lines or **Compare with the film** to reveal the scripted
+answer separately. [How to use an excerpt in a follow-up](REQUEST_EVIDENCE.md#follow-up-on-a-passage).
+
 ## What you need
 
 - **Windows 10 or 11** (64-bit), **macOS 11 or newer** (Apple silicon or Intel),

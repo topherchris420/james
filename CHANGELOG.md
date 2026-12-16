@@ -16,6 +16,14 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
   clears the earlier test result. Finishing after a skipped or failed test
   no longer reports a verified connection.
 
+- Try the film’s plate experiment before connecting a model. After setup,
+  load the sample notes and edit the question before sending it.
+- Read original lines under a document answer even when it has no citations.
+  Attach a cited or hand-picked excerpt to a follow-up without reopening the file.
+- Stop and failed chat requests restore attached files and workspace snapshots.
+  Failed retries and voice turns preserve the typed draft’s file selection.
+  The saved session format is unchanged.
+
 ## 0.4.0-preview.7 — 2026-12-15
 
 This developer preview adds instant actions and James's own risk cautions to
