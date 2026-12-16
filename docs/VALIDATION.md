@@ -49,6 +49,14 @@ simulated speech and a synthetic Windows capture that still required
 review. Rust 1.88 checked the desktop. Strict Clippy also passed for
 `x86_64-pc-windows-msvc` and `aarch64-apple-darwin` from Linux.
 
+The three other opt-in tests also passed separately. Both native capture
+checks ran on a fresh, empty Xvfb display. The llama.cpp setup, restart
+and cancellation check initially stopped on one whitespace byte. James
+correctly discards blank partial replies, so the test now waits for the
+first nonblank text. It then passed three consecutive runs against the
+same SmolVLM model. The checks for an incomplete receipt and labeled
+partial reply are unchanged.
+
 Physical microphone and shortcut use, packaged Freefall, native macOS
 and Windows execution and actual Windows input remain unverified.
 
