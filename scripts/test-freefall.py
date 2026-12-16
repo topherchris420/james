@@ -28,9 +28,6 @@ class Fixture:
         self.calls = []
         self.session = session = Session(Config(decider="fake"))
         session.capture = SimpleNamespace(stop=Mock())
-        jpeg = io.BytesIO()
-        Image.new("RGB", (80, 36), (30, 80, 140)).save(jpeg, format="JPEG")
-        session.ring.push(Frame(jpeg.getvalue(), 80, 36, session.clock.now()))
         first = session.tasks.add("Check the tempo")
         session.user_tasks.add(first.id)
         session.tasks.note("Rate was constant.", first.id)
@@ -39,6 +36,13 @@ class Fixture:
     async def call(self, op, **kwargs):
         if op not in ("tasks", "observe") or kwargs or not self.session.capture:
             raise ValueError("Only synthetic observations are supported")
+        if op == "observe":
+            # Every poll has a newer sequence. The first live image changes
+            # once, then the same pixels keep arriving with new sequence IDs.
+            jpeg = io.BytesIO()
+            red = 210 if self.calls.count("observe") >= 4 else 30
+            Image.new("RGB", (80, 36), (red, 80, 140)).save(jpeg, format="JPEG")
+            self.session.ring.push(Frame(jpeg.getvalue(), 80, 36, self.session.clock.now()))
         self.calls.append(op)
         return await self.session.call(op)
 
@@ -67,7 +71,8 @@ async def main():
                 cwd=Path(__file__).resolve().parents[1],
             )
             status = await child.wait()
-            if status or fixture.calls != ["tasks", "observe"]:
+            if (status or len(fixture.calls) < 7 or fixture.calls[0] != "tasks"
+                    or set(fixture.calls[1:]) != {"observe"}):
                 raise RuntimeError(f"Freefall test failed: {status}, {fixture.calls}")
         finally:
             server.should_exit = True

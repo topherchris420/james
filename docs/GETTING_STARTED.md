@@ -244,6 +244,13 @@ setup again from **Settings → Help, updates and about**.
   a Mac) asks before clearing the messages, draft, screenshot, attachments
   and any unapproved action proposal. These controls stay above the messages
   while you scroll; stop a running reply before using them.
+- **Work alongside James** *(development build)*. Connect a local vision
+  model and [Freefall](FREEFALL.md#live-guide). In **Screen context**,
+  request a Freefall preview, choose **Set up live guide…**, select an
+  area and type or dictate a goal. **Start live guide** shares new views
+  automatically for up to three minutes. Drag on the live picture to focus
+  on a detail. Use **Update goal** to interrupt, **Pause** to suspend or
+  **Stop guide** to exit. Stop capture separately in Freefall.
 - **Review a Freefall task** *(development build)*. In **Screen context**,
   expand **Freefall · tasks and screen**. [Connect a local server](FREEFALL.md)
   and choose **Read Freefall tasks**. Check a task, attach it to your draft
@@ -366,8 +373,10 @@ data…** removes it too.
   - **Delete all James data…**, which removes conversations, settings, the
     Team's tasks and notes, and crash reports, and starts setup again. A record
     of an approved action you haven't checked yet is kept until you check it.
-- **Screenshots** are never saved by James. A screenshot is sent to your model
-  only when you attach it or press **Guide me**.
+- **Screenshots** are never saved by James. Images go to the model
+  when you attach them, request visual guidance or use model-based action
+  planning or review. An active Freefall live guide shares the selected area
+  automatically. Switching to action planning uses a fresh full screenshot.
 - **Microphone audio** is used only while you use Talk or Dictate and is deleted
   straight after it is turned into text.
 - **Crash reports** are saved only on your computer and never sent anywhere.

@@ -1,6 +1,8 @@
 //! A read-only source on Screen context. Never installs a capture as
-//! James's own screen, sets a desktop target or sends a chat automatically.
+//! James's own screen or sets a desktop target. Live model requests are
+//! explicitly enabled in a separate, time-limited session.
 mod client;
+pub mod live;
 use client::Task;
 pub use client::{Read, Snapshot};
 
@@ -18,6 +20,7 @@ pub struct State {
     token: String,
     confirm_frame: bool,
     preview: Option<Preview>,
+    pub live: Option<Box<live::Session>>,
 }
 
 impl Default for State {
@@ -27,6 +30,7 @@ impl Default for State {
             token: String::new(),
             confirm_frame: false,
             preview: None,
+            live: None,
         }
     }
 }
@@ -42,6 +46,7 @@ struct Preview {
 }
 
 struct Frame {
+    original: [u32; 2],
     seq: u64,
     mode: String,
     texture: egui::TextureHandle,
@@ -59,6 +64,7 @@ impl State {
             selected: snapshot.tasks.iter().position(Task::active).unwrap_or(0),
             tasks: snapshot.tasks,
             frame: snapshot.frame.map(|f| Frame {
+                original: f.original,
                 seq: f.seq,
                 mode: f.mode,
                 texture: ctx.load_texture(
@@ -151,10 +157,11 @@ fn attach(app: &mut JamesApp) -> Result<(), String> {
 }
 
 pub fn panel(app: &mut JamesApp, ui: &mut egui::Ui) {
+    let mut setup = false;
     let header = ui.collapsing("Freefall · tasks and screen", |ui| {
         ui.add_enabled_ui(!app.busy(), |ui| {
             let state = &mut app.freefall;
-            ui.label("Read tasks or a screen preview from Freefall. Select what to add to your draft.");
+            ui.label("Read tasks or preview a frame to set up live guidance. You choose what to share.");
             ui.small("Start a trusted local MCP server first. Its token allows control. James only reads and keeps the token in memory for this conversation.");
             if credentials(ui, state) {
                 *state = State::default();
@@ -169,11 +176,19 @@ pub fn panel(app: &mut JamesApp, ui: &mut egui::Ui) {
             if let Some(read) = read {
                 start(app, ui.ctx(), read);
             } else if !state.confirm_frame && let Some(preview) = &mut state.preview
-                && review(ui, preview) && let Err(error) = attach(app) {
+            {
+                if preview.frame.is_some() {
+                    setup = ui.add(theme::primary(ui, "Set up live guide…")).clicked();
+                }
+                if review(ui, preview) && let Err(error) = attach(app) {
                     app.fail(error);
+                }
             }
         });
     });
+    if setup {
+        live::setup(app);
+    }
     if header.fully_open() {
         ui.separator();
     }

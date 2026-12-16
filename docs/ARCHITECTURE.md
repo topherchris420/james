@@ -88,8 +88,15 @@ Built-in file tools need explicit handling for traversal, symlinks, Windows repa
 The development build has one specialized [Freefall client](FREEFALL.md).
 The desktop worker uses the IPv4-only option of `james-loopback` and an
 explicit port. Two fixed read operations return a transient preview.
-Selecting items adds ordinary draft attachments. There is no connection
-from the model or action supervisor to this client.
+Selecting items adds ordinary draft attachments. A separate live session
+polls observations only after area and goal confirmation. The capture
+worker validates image geometry and crops before PNG encoding. The model
+worker gets a single crop and goal. Each has its own abort handles and
+bounded channel. A redirect drops both receivers. Pending observations
+replace one another, while the displayed mark stays with the image it
+came from. No model output can invoke MCP or desktop control. An explicit
+Windows handoff uses the person's goal and a fresh primary-screen job.
+Cancellation drops the goal along with that job.
 
 Proposed extensions use an MCP client boundary and supervised processes or authenticated remote endpoints. MCP tool metadata and output are untrusted inputs. Validate schemas, bound message sizes, apply deadlines, disambiguate tools with James-controlled server identity, and authorize data disclosure and tool calls. MCP itself does not enforce an OS sandbox. [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28), [Tool requirements](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
 

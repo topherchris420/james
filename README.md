@@ -49,6 +49,7 @@ Explore with a model of your choosing, influence the inquiry by selecting which 
 | **Thinking things through** | Stream answers from your chosen model. Stop a reply, ask again, copy the conversation, or search retained chat history locally. |
 | **What is on your screen** | Capture on request, inspect the preview, select a region, and ask a vision-capable model. **Guide me** offers numbered instructions and a checklist you control. |
 | **The files in front of you** | Attach text, extractable PDFs, and supported images. Review up to eight files before sending; inspect line references in document answers. Scanned PDFs need OCR outside James. |
+| **Live screen guidance** *(development build)* | [Start a Freefall live guide](docs/FREEFALL.md#live-guide). Choose an area, type or dictate a goal and get a hint as the app changes. Drag over a detail to help the model read it. Pause or change direction mid-answer. |
 | **Picking up a Freefall task** *(development build)* | Read a local Freefall task and its notes, inspect an optional screen image, and choose what to attach to chat. Ask James to cite the notes. [Connect Freefall](docs/FREEFALL.md). |
 | **A conversation out loud** | Use Talk, Dictate, and read aloud. Live Talk accepts follow-ups and lets you interrupt spoken replies with the Talk shortcut. Voice setup depends on your platform. |
 | **Keeping your place** | Summon a compact conversation view or open the floating octopus companion with a timer and reminders. Timers and reminder delivery require James to stay open. |
@@ -150,7 +151,7 @@ James asks you to choose what the model sees and review computer input before it
 | --- | --- |
 | **Local model connection** | Model, Lab, Freefall and Shepherd connections use loopback addresses on this computer. A separately running server can still relay to the cloud; check its configuration. |
 | **Selected context** | Screenshots are captured on request. Text, images, and documents go to the model when you submit them or request guidance. Capturing a preview alone does not send it. |
-| **Freefall capture** *(development build)* | Reading tasks requests no image. Previewing a frame can start continued capture in Freefall. Stop it in Freefall or shut down its MCP server. |
+| **Freefall capture** *(development build)* | Reading tasks requests no image. Previewing a frame can start continued capture in Freefall. Live guide automatically shares the changing selection with your model for up to three minutes. Stop capture separately in Freefall or shut down its MCP server. |
 | **Optional cloud speech** | Google Cloud Text-to-Speech sends text selected for playback to Google on Windows/macOS. It is opt-in; platform speech is the default. The API key is stored locally without encryption. |
 | **Local history** | Retained conversations and preferences live in local `session.json`. History can be turned off. Local files are not encrypted against another process with the same user access. |
 | **One reviewed Windows input** | You review the exact proposed input. **Allow once** starts a countdown; expiry, intent-record, and target checks gate dispatch. You then inspect the result. |

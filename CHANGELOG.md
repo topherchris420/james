@@ -11,6 +11,12 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- [Freefall live guide](docs/FREEFALL.md#live-guide) follows a selected area
+  in a compact window. Change your goal while a reply is arriving, dictate
+  a correction or drag over a small control for a closer look. Stop with
+  **Stop guide** or **Esc** in James. Windows users can switch to a fresh
+  primary-screen capture for one reviewed action.
+
 - Bring a [Freefall task](docs/FREEFALL.md) into chat from **Screen context**.
   Read task notes without a screenshot, or confirm a frame request and
   inspect the picture. Select what to attach before sending. Freefall may

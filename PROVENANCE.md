@@ -1,5 +1,15 @@
 # Source provenance
 
+## Freefall live guide (2026-12-16)
+
+The live session, visual selection and request scheduling were written for
+James. [OpenAI’s Skydive demonstration](https://openai.com/index/meet-skydive/)
+informed the interaction goals. No Skydive code, models or artwork are used.
+The two live guide screenshots show the James development build and an
+original synthetic test window. Validation used the separately installed
+[SmolVLM-500M-Instruct GGUF](https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF)
+and llama.cpp. No model weights or inference binaries are distributed.
+
 ## Freefall task and frame import (2026-12-16)
 
 The Rust adapter, interface and test fixture were written for James with

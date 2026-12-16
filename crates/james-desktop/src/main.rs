@@ -556,7 +556,7 @@ enum WorkerResult {
         rationale: String,
         note: Result<String, String>,
     },
-    Screen(Result<Screenshot, String>),
+    Screen(Result<Screenshot, String>, Option<String>),
     Dictation(Result<String, String>),
     Speech(Result<(), String>),
     Action(Result<String, String>),
@@ -570,6 +570,34 @@ struct Worker {
     wait_on_close: bool,
 }
 impl Worker {
+    fn spawn(
+        label: &'static str,
+        work: impl FnOnce(&Job) -> WorkerResult + Send + 'static,
+    ) -> Self {
+        let cancel = Cancellation::default();
+        let abort = AbortSlot::default();
+        // Backpressure keeps a burst of tiny deltas from filling memory
+        // while the UI is paused. Never wait for this queue on the UI thread.
+        let (tx, rx) = mpsc::sync_channel(64);
+        let job = Job {
+            cancel: cancel.clone(),
+            tx,
+            abort: abort.clone(),
+        };
+        let join = std::thread::spawn(move || {
+            let result = work(&job);
+            let _ = job.tx.send(result);
+        });
+        Self {
+            rx,
+            cancel,
+            abort,
+            label,
+            join: Some(join),
+            wait_on_close: true,
+        }
+    }
+
     /// Stops native helpers through the cancellation flag and closes any open
     /// model connection, so a streaming reply ends on the wire, not just on screen.
     fn stop(&self) {
@@ -993,7 +1021,7 @@ impl JamesApp {
         app
     }
     fn busy(&self) -> bool {
-        self.worker.is_some() || self.scheduled.is_some()
+        self.worker.is_some() || self.scheduled.is_some() || self.freefall.live.is_some()
     }
     fn intent_path(&self) -> PathBuf {
         session::intent_path(&self.session)
@@ -1197,28 +1225,7 @@ impl JamesApp {
         label: &'static str,
         work: impl FnOnce(&Job) -> WorkerResult + Send + 'static,
     ) {
-        let cancel = Cancellation::default();
-        let abort = AbortSlot::default();
-        // Backpressure keeps a burst of tiny deltas from filling memory
-        // while the UI is paused. Never wait for this queue on the UI thread.
-        let (tx, rx) = mpsc::sync_channel(64);
-        let job = Job {
-            cancel: cancel.clone(),
-            tx,
-            abort: abort.clone(),
-        };
-        let join = std::thread::spawn(move || {
-            let result = work(&job);
-            let _ = job.tx.send(result);
-        });
-        self.worker = Some(Worker {
-            rx,
-            cancel,
-            abort,
-            label,
-            join: Some(join),
-            wait_on_close: true,
-        });
+        self.worker = Some(Worker::spawn(label, work));
         self.info(label);
     }
     fn launch_model(
@@ -2200,12 +2207,18 @@ impl JamesApp {
         true
     }
     fn capture(&mut self, ctx: &egui::Context) {
+        self.capture_then(ctx, None);
+    }
+    /// Only a separate, explicit handoff may take a new primary-screen
+    /// capture for an action. Carry the goal with this one job, never a flag
+    /// that could survive a cancelled capture and affect the next one.
+    fn capture_then(&mut self, ctx: &egui::Context, plan: Option<String>) {
         if self.busy() {
             return;
         }
         // Resolve the chosen monitor: its id for the helper, and whether it is
         // the primary one (reviewed clicks can target only that).
-        let (display, primary) = match self.chosen_display() {
+        let (display, primary) = match self.chosen_display().filter(|_| plan.is_none()) {
             Some(d) => (Some(d.id.clone()), d.primary),
             None => (None, true),
         };
@@ -2220,11 +2233,12 @@ impl JamesApp {
             "Capturing the screen after a 3-second delay...",
             move |job| {
                 if let Err(error) = job.wait_for_screen() {
-                    return WorkerResult::Screen(Err(error));
+                    return WorkerResult::Screen(Err(error), None);
                 }
                 WorkerResult::Screen(
                     james_platform::capture_screen(display.as_deref(), &job.cancel)
                         .map_err(|e| e.to_string()),
+                    plan,
                 )
             },
         );
@@ -2543,7 +2557,7 @@ impl JamesApp {
     fn finish(&mut self, ctx: &egui::Context, worker: &Worker, result: WorkerResult) {
         if matches!(
             &result,
-            WorkerResult::Screen(_) | WorkerResult::Freefall(freefall::Read::Frame, _)
+            WorkerResult::Screen(..) | WorkerResult::Freefall(freefall::Read::Frame, _)
         ) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -2734,7 +2748,7 @@ impl JamesApp {
                     pending.review_note = note;
                 }
             }
-            WorkerResult::Screen(Ok(capture)) => {
+            WorkerResult::Screen(Ok(capture), plan) => {
                 match image::load_from_memory_with_format(&capture.png, image::ImageFormat::Png) {
                     Ok(image) => {
                         let image = image.to_rgba8();
@@ -2769,7 +2783,16 @@ impl JamesApp {
                                 "Screen captured in memory. Review it before attaching it to a question.{shows_james}"
                             ));
                         }
-                        if std::mem::take(&mut self.guide_after_capture) {
+                        if let Some(goal) = plan {
+                            self.guide_after_capture = false;
+                            if self.screen.as_ref().is_some_and(|s| s.from_primary && s.capture.james_hidden == Some(true)) {
+                                let draft = std::mem::replace(&mut self.draft, goal);
+                                self.send(Ask::Plan);
+                                self.draft = draft;
+                            } else {
+                                self.fail("Could not confirm James was hidden on the primary screen. No action requested.");
+                            }
+                        } else if std::mem::take(&mut self.guide_after_capture) {
                             self.send(Ask::Guide);
                         }
                     }
@@ -2853,7 +2876,7 @@ impl JamesApp {
                 ));
             }
             WorkerResult::Chat(Err(e), _)
-            | WorkerResult::Screen(Err(e))
+            | WorkerResult::Screen(Err(e), _)
             | WorkerResult::Dictation(Err(e))
             | WorkerResult::Speech(Err(e)) => {
                 self.setup_capture = false;
@@ -3040,6 +3063,12 @@ impl JamesApp {
             self.save_session();
         }
         if self.summon.as_ref().is_some_and(|s| s.take_pressed()) {
+            if let Some(live) = &mut self.freefall.live {
+                live.stop = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                return;
+            }
             if self.scheduled.is_some() {
                 self.stop();
                 self.info("Action countdown cancelled when you summoned James.");
@@ -3117,6 +3146,12 @@ impl JamesApp {
         }
         if !self.setup_done() || !self.listening.is_ready() {
             self.tell(Tone::Warn, "Voice shortcut unavailable while James is busy, setup is incomplete, or listening is unavailable.");
+            return;
+        }
+        if let Some(live) = &mut self.freefall.live {
+            live.dictate = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             return;
         }
         // Talking over playback: the Talk chord interrupts James mid-sentence
@@ -3493,6 +3528,10 @@ impl JamesApp {
                 self.applied = Some(self.prefs.clone());
                 self.save_session();
             }
+        }
+        if self.freefall.live.is_some() {
+            freefall::live::view(self, ctx);
+            return;
         }
         self.receive(ctx);
         self.poll_info();

@@ -26,6 +26,17 @@ including other visible tasks. Only selected items are staged as untrusted
 chat attachments. Freefall frames never become James input targets. Freefall
 and the selected model server have their own storage and network policies.
 
+A separate **Start live guide** confirmation allows repeated observations and
+automatic model requests for the selected image area. Sessions end after
+three minutes including pauses and allow at most 40 model requests. James
+rejects known remote models and sends neither task metadata nor chat history.
+A crop limits the pixels sent to the model. It does not constrain Freefall
+capture or follow a particular window. A source switch with the same
+dimensions, mode and rising sequence may be invisible. Keep sensitive
+material and James itself outside the area. No hint, mark or Freefall frame
+can enter the input pipeline. An explicit Windows handoff closes the guide,
+takes a new primary capture and uses the normal reviewed proposal path.
+
 ### Optional Shepherd coordination
 
 When explicitly connected, the Shepherd page makes only `GET /workspace/landscape` calls to a user-chosen **local port** using the existing loopback-only client. It does not provide model or MCP access to the hub, and it never starts agents, modifies work claims, or sends announcements. A 512 KiB response limit, timeout, JSON validation and visible staleness/error reporting constrain the read. Coordination text is displayed as untrusted agent assertions; it is not added to model prompts or computer-input proposals.
@@ -36,7 +47,7 @@ The hub's **TEAM_TOKEN grants broad workspace authority** even though James send
 
 Screen capture happens only on an explicit button press, after James hides for three seconds. The picture stays in memory, and it goes to the model only when the person attaches it or presses Guide me or Suggest one action. Guide me and Suggest one action send only the screenshot and the question: no conversation history and no Lab snapshot. On macOS and Linux, tools that need a file (screen capture, whisper.cpp) use a fresh owner-only temporary folder created with create-not-reuse semantics and removed immediately.
 
-Voice can only become chat text; it has no path to approving or sending input. Model replies, screen text and Lab snapshots are untrusted data. Prompt instructions are not a security boundary: model output can at most propose one allowlisted action for review, and its stated reason is shown on one line, without line breaks or invisible formatting, as the model's words, not as a guarantee. A Lab snapshot goes only with chat questions, so Lab text never reaches the request that proposes an action.
+Voice can supply chat text or a live goal. It cannot approve input. Model replies, screen text and Lab snapshots are untrusted data. Prompt instructions are not a security boundary: model output can at most propose one allowlisted action for review, and its stated reason is shown on one line, without line breaks or invisible formatting, as the model's words, not as a guarantee. A Lab snapshot goes only with chat questions, so Lab text never reaches the request that proposes an action.
 
 Links in replies open only after James names the site, shows the full address and the person chooses **Open in browser**; only `http` and `https` addresses can open. A model can write any address, and an address can carry text from the conversation or the screen to that site, so James warns when one carries a lot of text after the site name. On Windows and macOS, optional Google Cloud Text-to-Speech is another outbound path: when enabled, James sends the spoken answer text to Google's service. Platform speech remains local when cloud speech is off. The Google API key is stored in the local session settings without encryption; use a restricted key and understand your provider's handling of text and credentials.
 

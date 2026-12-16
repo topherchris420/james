@@ -1,7 +1,7 @@
 //! Freefall's stateless HTTP MCP endpoint. Each button starts a fresh
 //! handshake. The only tool names and arguments live here, never in a model
 //! response. An observation can start capture in the external server.
-use crate::{Job, MAX_IMAGE_SIDE};
+use crate::{Job, MAX_IMAGE_SIDE, PixelRect};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use eframe::egui;
 use james_loopback::{Client, Limits, Response, Timeouts};
@@ -26,7 +26,14 @@ pub struct Snapshot {
     pub frame: Option<Frame>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct Scope {
+    pub original: [u32; 2],
+    pub area: PixelRect,
+}
+
 pub struct Frame {
+    pub original: [u32; 2],
     pub seq: u64,
     pub mode: String,
     pub png: Vec<u8>,
@@ -95,6 +102,25 @@ pub fn valid_token(token: &str) -> bool {
 }
 
 pub fn fetch(port: u16, token: &str, read: Read, job: &Job) -> Result<Snapshot, String> {
+    request(port, token, read, None, job)
+}
+
+pub(super) fn observe_live(
+    port: u16,
+    token: &str,
+    scope: Scope,
+    job: &Job,
+) -> Result<Snapshot, String> {
+    request(port, token, Read::Frame, Some(scope), job)
+}
+
+fn request(
+    port: u16,
+    token: &str,
+    read: Read,
+    scope: Option<Scope>,
+    job: &Job,
+) -> Result<Snapshot, String> {
     if !valid_token(token) {
         return Err(
             "Freefall needs a token of 32 to 512 visible ASCII characters without spaces.".into(),
@@ -178,9 +204,12 @@ pub fn fetch(port: u16, token: &str, read: Read, job: &Job) -> Result<Snapshot, 
                 frame: None,
             }
         }
-        Read::Frame => observation(result(response, 2, cap)?)?,
+        Read::Frame => observation(result(response, 2, cap)?, scope)?,
     };
     validate(&mut snapshot.tasks, token)?;
+    if scope.is_some() {
+        snapshot.tasks.clear();
+    }
     Ok(snapshot)
 }
 
@@ -272,7 +301,7 @@ struct Metadata {
     tasks: Vec<Task>,
 }
 
-fn observation(reply: Observation) -> Result<Snapshot, String> {
+fn observation(reply: Observation, scope: Option<Scope>) -> Result<Snapshot, String> {
     if reply.is_error {
         return Err("Freefall could not share a frame. Check its capture permissions.".into());
     }
@@ -294,6 +323,7 @@ fn observation(reply: Observation) -> Result<Snapshot, String> {
     limits.max_alloc = Some(96 * 1024 * 1024);
     reader.limits(limits);
     let image = reader.decode().map_err(|_| BAD_FRAME)?;
+    let original = [image.width(), image.height()];
     // Strip JPEG metadata. The preview and the eventual attachment share pixels.
     let image = if image.width().max(image.height()) > MAX_IMAGE_SIDE {
         image.thumbnail(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE)
@@ -301,6 +331,25 @@ fn observation(reply: Observation) -> Result<Snapshot, String> {
         image
     }
     .into_rgb8();
+    // Scope is in the exact same pixel space as the user's preview. Do
+    // this before encoding, so a live model job never holds a full PNG.
+    let image = if let Some(scope) = scope {
+        let area = scope.area;
+        if scope.original != original
+            || area.width == 0
+            || area.height == 0
+            || area.x.saturating_add(area.width) > image.width()
+            || area.y.saturating_add(area.height) > image.height()
+        {
+            return Err(
+                "Freefall image size changed. Preview the new frame and select an area again."
+                    .into(),
+            );
+        }
+        image::imageops::crop_imm(&image, area.x, area.y, area.width, area.height).to_image()
+    } else {
+        image
+    };
     let preview = egui::ColorImage::from_rgb(
         [image.width() as usize, image.height() as usize],
         image.as_raw(),
@@ -312,6 +361,7 @@ fn observation(reply: Observation) -> Result<Snapshot, String> {
     Ok(Snapshot {
         tasks,
         frame: Some(Frame {
+            original,
             seq,
             mode,
             png: png.into_inner(),
@@ -408,7 +458,7 @@ mod tests {
             frame("image/jpeg", encode(image::ImageFormat::Jpeg)),
             frame("image/jpeg", "not valid base64!".into()),
         ] {
-            assert!(observation(invalid).is_err());
+            assert!(observation(invalid, None).is_err());
         }
     }
 }
