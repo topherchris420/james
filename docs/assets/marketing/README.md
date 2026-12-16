@@ -52,3 +52,19 @@ magick inspect-source.png -quality 90 james-inspect.webp
 
 At publication, the two WebP assets total approximately 205 KiB, compared with approximately 3.6 MiB for the generated PNGs. README alt text supplies the campaign wording and identifies each visual. Essential feature claims and download links remain readable Markdown outside the images.
 
+
+## Can you see a sound?
+
+[Watch the film](james-film.mp4) · 32.5 seconds · Original instrumental score, no spoken dialogue
+
+| Time | What happens |
+| --- | --- |
+| 0:00 | A slide asks “Can you see a sound?” A note rings out. The underline shakes and breaks into luminous grains. |
+| 0:04 | The grains arrange themselves into changing patterns on a vibrating square. |
+| 0:11 | A notebook compares a soft 220 Hz tone with a loud 440 Hz tone. The volume labels are circled. |
+| 0:15 | A person attaches `plate-notes.txt` and asks James, “Did a higher note change the pattern?” |
+| 0:17 | James points out that both pitch and volume changed. It suggests repeating the higher note at the original volume. The request evidence panel shows which document went into the question. |
+| 0:23 | “What would you try next?” The grains gather into the shape of the James octopus. The lavender companion waves. |
+| 0:28 | Vers3Dynamics presents James, an open-source local research companion in developer preview. |
+
+The film uses a scripted conversation rendered through the James desktop test harness. The sand patterns illustrate standing waves. They are not measured results for the two frequencies. The closing sequence uses the project's original [Blender sculpture](../../../scripts/render-companion.py). The animation and music were made for James.
