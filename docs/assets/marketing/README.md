@@ -55,16 +55,22 @@ At publication, the two WebP assets total approximately 205 KiB, compared with a
 
 ## Can you see a sound?
 
-[Watch the film](james-film.mp4) · 32.5 seconds · Original instrumental score, no spoken dialogue
+[Watch the film](james-film.mp4) · 32.5 seconds · 1080p · Original instrumental score, no dialogue
 
 | Time | What happens |
 | --- | --- |
-| 0:00 | A slide asks “Can you see a sound?” A note rings out. The underline shakes and breaks into luminous grains. |
-| 0:04 | The grains arrange themselves into changing patterns on a vibrating square. |
-| 0:11 | A notebook compares a soft 220 Hz tone with a loud 440 Hz tone. The volume labels are circled. |
-| 0:15 | A person attaches `plate-notes.txt` and asks James, “Did a higher note change the pattern?” |
-| 0:17 | James points out that both pitch and volume changed. It suggests repeating the higher note at the original volume. The request evidence panel shows which document went into the question. |
-| 0:23 | “What would you try next?” The grains gather into the shape of the James octopus. The lavender companion waves. |
-| 0:28 | Vers3Dynamics presents James, an open-source local research companion in developer preview. |
+| 0:00 | A note rings out. The words “Can you see a sound?” appear beside a metal instrument suspended in a field of stars. A line under the question starts to vibrate. |
+| 0:04 | A close view shows golden grains of sand dancing on a vibrating plate. |
+| 0:06 | The camera pulls back. At a higher note, the grains rise and settle into a more intricate violet pattern. |
+| 0:11 | The overhead view becomes a notebook sketch. Trial A used a soft 220 Hz tone. Trial B used a loud 440 Hz tone. Red circles appear around “soft” and “loud.” |
+| 0:15 | With `plate-notes.txt` attached, a user asks James, “Did a higher note change the pattern?” |
+| 0:17 | James replies, “You changed both pitch and volume [S1:L1-L2]. Try the higher note again at the original volume.” |
+| 0:21 | The request evidence view shows both lines of the attached notes. |
+| 0:23 | “What would you try next?” A wave of gold particles turns violet and gathers into the shape of the James octopus. |
+| 0:28 | The lavender octopus waves and winks. The closing title presents James, the open-source local research companion from Vers3Dynamics, in developer preview. |
 
-The film uses a scripted conversation rendered through the James desktop test harness. The sand patterns illustrate standing waves. They are not measured results for the two frequencies. The closing sequence uses the project's original [Blender sculpture](../../../scripts/render-companion.py). The animation and music were made for James.
+### How the film was made
+
+The desktop sequence uses a scripted conversation captured through the James test harness. The standing wave patterns illustrate the question. They do not represent measurements at either frequency. The instrument is a fictional 3D model created for this film. The closing animation uses the project’s [Blender sculpture](../../../scripts/render-companion.py).
+
+The original 4K animation was rendered at 24 frames per second. The README links to a smaller 1080p H.264 copy with a stereo AAC score.

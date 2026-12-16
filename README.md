@@ -15,11 +15,11 @@ Chat, talk, explore your screen, and work with documents — with context you ca
 
 Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No James account required
 
-<a href="docs/assets/marketing/james-film.mp4"><img src="docs/assets/marketing/james-film.jpg" alt="Play Can you see a sound? A James short film about a vibrating plate and a missed variable." width="1000" /></a>
+<a href="docs/assets/marketing/james-film.mp4"><img src="docs/assets/marketing/james-film.jpg" alt="Play Can you see a sound? A James short film about patterns in vibrating sand." width="1000" /></a>
 
-**[Watch Can you see a sound?](docs/assets/marketing/james-film.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/refs/heads/main/docs/assets/marketing/james-film.mp4) · 33 seconds
+**[Watch Can you see a sound?](docs/assets/marketing/james-film.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/refs/heads/main/docs/assets/marketing/james-film.mp4) · 33 seconds · 1080p
 
-<sub>A handful of sand, two musical notes and one overlooked variable. The film uses illustrative patterns and a scripted example in the James desktop interface. <a href="docs/assets/marketing/README.md#can-you-see-a-sound">Read the visual transcript</a>.</sub>
+<sub>Did a higher note change the pattern in the sand? James spots another variable in the lab notes. The film uses illustrative patterns and a scripted example in the James desktop interface. <a href="docs/assets/marketing/README.md#can-you-see-a-sound">Read the visual transcript</a>.</sub>
 
 <img src="docs/assets/james-conversation.png" alt="Recorded James desktop conversation on Linux, with Gemma 3 4B served by Ollama. The interface shows conversation, screen context, computer control, Lab and settings navigation." width="1000" />
 
