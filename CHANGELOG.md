@@ -11,6 +11,12 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- Bring a [Freefall task](docs/FREEFALL.md) into chat from **Screen context**.
+  Read task notes without a screenshot, or confirm a frame request and
+  inspect the picture. Select what to attach before sending. Freefall may
+  keep capturing until stopped separately. James adds no new input actions
+  or saved settings.
+
 - Already running a model? Choose **Find a running model** on the welcome
   screen. Use a custom port and choose among servers without leaving setup.
   You can stop a search and test the connection again in Settings. Searches

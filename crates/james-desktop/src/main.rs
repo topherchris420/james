@@ -9,6 +9,7 @@ mod edge_dock;
 mod evidence;
 mod evidence_view;
 mod floating;
+mod freefall;
 mod guide;
 mod investigation;
 mod lab_interop_view;
@@ -528,6 +529,7 @@ enum Tone {
     Error,
 }
 enum WorkerResult {
+    Freefall(freefall::Read, Result<freefall::Snapshot, String>),
     SettingsProposal(Result<settings_page::Proposal, String>),
     SettingsOpened(Result<(), String>),
     /// The whole selection after loading one more selected file, so a worker
@@ -600,6 +602,17 @@ struct Job {
     abort: AbortSlot,
 }
 impl Job {
+    /// Allow time to switch windows after requesting minimization.
+    fn wait_for_screen(&self) -> Result<(), String> {
+        for _ in 0..30 {
+            if self.cancel.is_cancelled() {
+                return Err("Capture cancelled".into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    }
+
     fn send(&self, progress: WorkerResult) {
         if !self.cancel.is_cancelled() {
             let _ = self.tx.send(progress);
@@ -716,6 +729,7 @@ struct JamesApp {
     /// The checklist for the latest Guide me answer, with where (if anywhere)
     /// its steps are on that answer's screenshot. Memory only: never saved.
     guide_marks: Option<guide::GuidePlan>,
+    freefall: freefall::State,
     overlay: overlay::Overlay,
     draft: String,
     attachment_path: String,
@@ -878,6 +892,7 @@ impl JamesApp {
             asking: None,
             sent_image: None,
             guide_marks: None,
+            freefall: freefall::State::default(),
             overlay: overlay::Overlay::default(),
             draft: String::new(),
             attachment_path: String::new(),
@@ -1575,6 +1590,7 @@ impl JamesApp {
         !self.messages.is_empty()
             || !self.draft.is_empty()
             || self.screen.is_some()
+            || self.freefall.has_context()
             || !self.attachment.is_empty()
             || self.file_proposal.is_some()
             || self.settings_proposal.is_some()
@@ -1600,6 +1616,7 @@ impl JamesApp {
         self.conversation_change = Some(String::new());
         if !self.draft.is_empty()
             || self.screen.is_some()
+            || self.freefall.has_context()
             || !self.attachment.is_empty()
             || self.file_proposal.is_some()
             || self.settings_proposal.is_some()
@@ -1629,6 +1646,7 @@ impl JamesApp {
         self.show_history = false;
         if !self.draft.is_empty()
             || self.screen.is_some()
+            || self.freefall.has_context()
             || !self.attachment.is_empty()
             || self.file_proposal.is_some()
             || self.settings_proposal.is_some()
@@ -1686,6 +1704,7 @@ impl JamesApp {
             return;
         }
         self.messages.clear();
+        self.freefall = freefall::State::default();
         self.receipt = None;
         self.show_evidence = false;
         self.history_query.clear();
@@ -1747,6 +1766,7 @@ impl JamesApp {
                 self.confirm_undo = false;
                 self.floating = floating::Floating::default();
                 self.messages.clear();
+                self.freefall = freefall::State::default();
                 self.receipt = None;
                 self.show_evidence = false;
                 self.history_query.clear();
@@ -2199,11 +2219,8 @@ impl JamesApp {
         self.launch(
             "Capturing the screen after a 3-second delay...",
             move |job| {
-                for _ in 0..30 {
-                    if job.cancel.is_cancelled() {
-                        return WorkerResult::Screen(Err("Capture cancelled".into()));
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
+                if let Err(error) = job.wait_for_screen() {
+                    return WorkerResult::Screen(Err(error));
                 }
                 WorkerResult::Screen(
                     james_platform::capture_screen(display.as_deref(), &job.cancel)
@@ -2524,7 +2541,10 @@ impl JamesApp {
         ctx.request_repaint();
     }
     fn finish(&mut self, ctx: &egui::Context, worker: &Worker, result: WorkerResult) {
-        if matches!(&result, WorkerResult::Screen(_)) {
+        if matches!(
+            &result,
+            WorkerResult::Screen(_) | WorkerResult::Freefall(freefall::Read::Frame, _)
+        ) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
@@ -2543,6 +2563,8 @@ impl JamesApp {
             }
             self.info(if kept {
                 "Stopped. James closed the connection; the part that arrived is kept and marked incomplete."
+            } else if matches!(result, WorkerResult::Freefall(..)) {
+                "Stopped reading Freefall. Its own capture may continue."
             } else if matches!(result, WorkerResult::ExternalDelivered(_)) {
                 "Stopped. Check the destination; some text may already have been inserted."
             } else if matches!(result, WorkerResult::FileCreated(..)) {
@@ -2591,6 +2613,11 @@ impl JamesApp {
                 self.fail(error);
             }
             WorkerResult::FileProposal(Err(error)) => self.fail(error),
+            WorkerResult::Freefall(_, Ok(snapshot)) => {
+                self.freefall.show(ctx, snapshot);
+                self.info("Freefall preview ready in Screen context. Nothing was attached.");
+            }
+            WorkerResult::Freefall(_, Err(error)) => self.fail(error),
             WorkerResult::SelectionLoaded(Ok(items)) => {
                 let count = items.len();
                 match attachments::Selection::from_parts(items) {
@@ -3402,6 +3429,9 @@ impl JamesApp {
                 } else {
                     "This clears the current messages, unsent draft, screenshot, attachments and any unapproved action proposal. Previous conversations in History stay. Copy this conversation first if you want to keep it."
                 });
+                if self.freefall.has_context() {
+                    ui.label("The Freefall token and preview will also be cleared.");
+                }
                 ui.horizontal(|ui| {
                     let label = match self.conversation_change.as_deref() {
                         Some("") => "Start new conversation",

@@ -4,11 +4,27 @@ James 0.4.0 is an unsigned **developer preview**, not an OS sandbox. It talks to
 
 ## Network
 
-Model, Lab and explicitly enabled Shepherd requests go through `james-loopback`, whose only address input is a port. It connects to `127.0.0.1` or `::1` and cannot express another destination; these paths use no DNS, proxy, TLS or redirect following. Header, line and body sizes are bounded, connections have connect, idle and total timeouts, and Stop shuts the socket down from the UI thread. Optional Google Cloud Text-to-Speech uses a separate platform-helper path to contact Google, as described below. James has no telemetry, crash upload or automatic update check.
+Model, Lab, Freefall and Shepherd requests go through `james-loopback`, whose only address input is a port. It connects to `127.0.0.1` or `::1` and cannot express another destination; these paths use no DNS, proxy, TLS or redirect following. Header, line and body sizes are bounded, connections have connect, idle and total timeouts, and Stop shuts the socket down from the UI thread. Optional Google Cloud Text-to-Speech uses a separate platform-helper path to contact Google, as described below. James has no telemetry, crash upload or automatic update check.
 
 A loopback endpoint does not authenticate the process behind it, and it does not prove inference stays on this computer. Ollama, for one, can relay a model to its cloud service. James reads what the server reports: models it marks as remote are labelled "runs elsewhere", warned about before use, and never chosen automatically, but a server can relay without saying so. Use model apps you trust. Authenticated model servers are not supported. The optional Google speech API key is stored in local session settings without encryption.
 
 **Find my model server** sends one model-list request to each of ports 1234, 11434 and 8080, only when the person presses it, and accepts only a well-formed model list. **Check what this model can do** reads the server's own capability endpoints, each bounded to five seconds and 1 MiB. Neither ever installs, starts, loads or downloads anything.
+
+### Optional Freefall reads
+
+The [Freefall panel](docs/FREEFALL.md) sends a bearer token only to
+`127.0.0.1` on the chosen port. The token can grant screen and input access
+to another client. A listener can impersonate the server, so confirm it is
+the intended process first. James keeps the token in process memory and
+excludes it from saved settings, error details and model requests. Clearing
+the field does not guarantee erasure from memory or revoke the token.
+
+James requests only tasks or, after separate confirmation, an observation.
+Freefall can begin continuous capture in response. Stop and Forget in James
+do not end Freefall's own capture. Review the whole frame for sensitive data,
+including other visible tasks. Only selected items are staged as untrusted
+chat attachments. Freefall frames never become James input targets. Freefall
+and the selected model server have their own storage and network policies.
 
 ### Optional Shepherd coordination
 

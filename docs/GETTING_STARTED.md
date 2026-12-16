@@ -244,6 +244,11 @@ setup again from **Settings → Help, updates and about**.
   a Mac) asks before clearing the messages, draft, screenshot, attachments
   and any unapproved action proposal. These controls stay above the messages
   while you scroll; stop a running reply before using them.
+- **Review a Freefall task** *(development build)*. In **Screen context**,
+  expand **Freefall · tasks and screen**. [Connect a local server](FREEFALL.md)
+  and choose **Read Freefall tasks**. Check a task, attach it to your draft
+  and ask which notes support its status. A frame is optional. Requesting
+  one may start continuous capture in Freefall. Stop it separately.
 - **Guide me.** Stuck on something on screen? Press **Guide me**. James hides
   for three seconds, takes one picture of your screen, and suggests up to three
   things you can try. It never clicks or types for you. This needs a model that

@@ -10,6 +10,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::PoisonError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod freefall_flow;
 mod investigation_flow;
 
 type Chunks = Vec<(Duration, Vec<u8>)>;

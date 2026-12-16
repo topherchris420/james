@@ -6,9 +6,9 @@ Status: Phase 1 design, 2026-10-11. James is an original open-source Rust deskto
 
 The Phase 1 implementation is a small `james-core` Rust policy and action-lifecycle prototype plus an in-memory [run supervisor](SUPERVISION.md). Its scope is immutable reviewed invocations, grants bound to one in-memory action generation and run, fail-closed recovery transitions, non-copyable run-bound budgets, and action-state contracts. The supervisor now assigns ephemeral action IDs, owns shared quotas, traces state changes, and requires a caller-supplied intent callback before dispatch. **Durable identity**, task scheduling, real resource enforcement, and committed journaling remain future work. See [VALIDATION.md](VALIDATION.md) for the actual checked behavior and limits.
 
-Since then the desktop, streamed inference adapters for LM Studio, Ollama, llama.cpp and other OpenAI-compatible servers, and the `james-loopback` transport (ADR 008) have shipped as a developer preview; [VALIDATION.md](VALIDATION.md) records what was checked. The SQLite store, MCP client, OS sandbox, and multi-agent runtime below remain **proposed later work**. A type, interface, or passing unit test is not proof that those integrations exist or enforce their intended boundary.
+Since then the desktop, streamed inference adapters for LM Studio, Ollama, llama.cpp and other OpenAI-compatible servers, and the `james-loopback` transport (ADR 008) have shipped as a developer preview; [VALIDATION.md](VALIDATION.md) records what was checked. The SQLite store, general-purpose MCP client, OS sandbox, and multi-agent runtime below remain **proposed later work**. A type, interface, or passing unit test is not proof that those integrations exist or enforce their intended boundary.
 
-**Team note (2026-11-16; released in 0.4.0-preview.6).** A bounded multi-assistant runtime now exists in `james-agents`, with a durable journal; see ADR 009 and [TEAM.md](TEAM.md). The SQLite store, MCP client, OS sandbox and external model adapters below remain unbuilt.
+**Team note (2026-11-16; released in 0.4.0-preview.6).** A bounded multi-assistant runtime now exists in `james-agents`, with a durable journal; see ADR 009 and [TEAM.md](TEAM.md). The general MCP extension host, SQLite store, OS sandbox and external model adapters remain proposed.
 
 **0.4.0 note (2026-10-12).** The shipped desktop uses eframe/egui with AccessKit, plain threads and channels rather than Tokio, a JSON session file written atomically with owner-only permissions rather than SQLite, and a synced JSON intent record as its one-action gate. Those are deliberate simplifications for a single-user, one-action-at-a-time desktop; the Tokio supervisor and SQLite journal below are still the plan if James grows multi-step tools. See [END_USER_READINESS.md](END_USER_READINESS.md) for what is verified.
 
@@ -84,6 +84,12 @@ Proposed resource scopes include canonical workspace paths, network origins, too
 Built-in file tools need explicit handling for traversal, symlinks, Windows reparse points, and races between checking and opening a file. An arbitrary subprocess inherits capabilities from the OS; validating its submitted arguments cannot constrain everything it might do afterward.
 
 ## ADR 005: Extensibility without overstating isolation
+
+The development build has one specialized [Freefall client](FREEFALL.md).
+The desktop worker uses the IPv4-only option of `james-loopback` and an
+explicit port. Two fixed read operations return a transient preview.
+Selecting items adds ordinary draft attachments. There is no connection
+from the model or action supervisor to this client.
 
 Proposed extensions use an MCP client boundary and supervised processes or authenticated remote endpoints. MCP tool metadata and output are untrusted inputs. Validate schemas, bound message sizes, apply deadlines, disambiguate tools with James-controlled server identity, and authorize data disclosure and tool calls. MCP itself does not enforce an OS sandbox. [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28), [Tool requirements](https://modelcontextprotocol.io/specification/2026-07-28/server/tools).
 

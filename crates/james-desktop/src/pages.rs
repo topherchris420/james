@@ -76,7 +76,8 @@ pub fn mark_steps(ui: &egui::Ui, rect: egui::Rect, marks: &[guide::Mark], size: 
 
 pub fn screen(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context) {
     ui.heading("Screen context");
-    ui.label("Capture a screen when you choose. James hides for 3 seconds so you can bring the right app to the front, then shows you the picture. Nothing is captured in the background.");
+    ui.label("Capture a screen when you choose. James hides for 3 seconds so you can bring the right app to the front, then shows you the picture. James does not capture in the background.");
+    crate::freefall::panel(app, ui);
     app.load_displays();
     let displays = app.displays.clone().unwrap_or_default();
     if displays.len() > 1 {

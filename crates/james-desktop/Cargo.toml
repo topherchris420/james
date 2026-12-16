@@ -13,6 +13,7 @@ name = "james"
 path = "src/main.rs"
 
 [dependencies]
+base64 = "0.22"
 james-agents = { path = "../james-agents" }
 james-core = { path = "../james-core" }
 james-gate = { path = "../james-gate" }
@@ -30,7 +31,6 @@ serde_json = "1.0"
 global-hotkey = "0.10.0"
 
 [dev-dependencies]
-base64 = "0.22"
 egui_kittest = "0.31.1"
 socket2 = "0.6"
 

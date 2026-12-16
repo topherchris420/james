@@ -7,6 +7,20 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Freefall task and frame import (2026-12-16)
+
+Development source based on James `2f14038`, using Freefall
+[`9f629e4`](https://github.com/walidboulanouar/freefall/tree/9f629e494186bab87a19731037c3d03981a15d91).
+No release or change in readiness rating.
+
+| Check | Linux x86-64 result |
+| --- | --- |
+| Workspace | Rust 1.100.1 passed formatting, strict Clippy and 481 tests. Four opt-in tests were skipped by default. The Freefall test passed separately. The live llama-server and two host desktop capture tests stayed skipped. |
+| Minimum versions | Rust 1.85 passed 24 loopback tests and strict Clippy. Rust 1.88 checked the desktop, platform and gate with all targets. |
+| [Upstream fixture](FREEFALL.md#development-and-verification) | Freefall's stateless Python MCP server with SDK 1.30.0 received a task read followed by an observation. James displayed the synthetic task and JPEG. Only after selection and Send did the scripted model receive one image and one numbered task source. The second task and test credential were absent. |
+| Native window | In an isolated Xvfb display, Freefall's MSS capturer used explicit test display geometry. A Freefall Session was supplied directly to its MCP server. James read sample tasks and a captured image of the plate experiment, enlarged it for inspection and staged the selected pair. [Window capture](assets/freefall-review.png). |
+| Limits | The stock Freefall launcher started but its control channel returned an OS permission error in this environment, which prohibits Unix sockets. The session fixture tested the HTTP connection separately. A packaged Freefall app, automatic display selection, physical window switching, real model answers, Windows and macOS runtime behavior remain unverified for this workflow. |
+
 ## Local connection and recovery checks (2026-12-16)
 
 Development source based on `7afee5b`. The package version remains

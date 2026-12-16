@@ -1,5 +1,14 @@
 # Source provenance
 
+## Freefall task and frame import (2026-12-16)
+
+The Rust adapter, interface and test fixture were written for James with
+OpenAI Codex against [Freefall's Python MCP endpoint](https://github.com/walidboulanouar/freefall/blob/9f629e494186bab87a19731037c3d03981a15d91/src/freefall/mcp/__init__.py)
+(MIT, © 2026 Freefall contributors). Freefall runs separately. James distributes
+no Freefall source, binaries or assets. The optional interoperability test
+imports a developer-supplied Freefall installation. The desktop now uses
+the already locked `base64` 0.22.1 (MIT OR Apache-2.0) directly at runtime.
+
 ## Desktop connection and profile reliability (2026-12-16)
 
 The shared connection workflow, startup guard and additional tests were
