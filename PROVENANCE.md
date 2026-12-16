@@ -1,5 +1,15 @@
 # Source provenance
 
+## Desktop connection and profile reliability (2026-12-16)
+
+The shared connection workflow, startup guard and additional tests were
+written for James with OpenAI Codex. Unix builds now use the existing
+locked `rustix` 1.1.5 crate directly for safe file locking and open flags
+(Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT). Windows uses the
+standard library. The welcome screen reuses the original octopus assets.
+The opt-in model test uses a separately supplied server and weights.
+Neither is distributed with James.
+
 ## December 2026 instant actions and review cautions
 
 `crates/james-gate` (instant actions, review cautions and the destructive

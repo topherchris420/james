@@ -11,6 +11,20 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- Already running a model? Choose **Find a running model** on the welcome
+  screen. Use a custom port and choose among servers without leaving setup.
+  You can stop a search and test the connection again in Settings. Searches
+  preserve the current choice. James remembers a remote model warning across
+  restarts in a new optional `reported_remote` session field.
+- Choose whether to save chats before the first conversation. Everyday and
+  research prompts fill in an editable draft. The connection test uses a
+  separate greeting and leaves the last chat's request evidence in place.
+- A second copy of James waits for you to close the first and retry. If
+  James cannot preserve a damaged session, it pauses saves to protect the
+  original. An empty `profile.lock` stays in the profile folder.
+- A bounded reply queue limits work per frame so long bursts of text leave
+  room for keyboard input and Stop.
+
 - First-run setup explains what its test sends and when the model is
   reported to run elsewhere. Returning to the connection step or retrying
   clears the earlier test result. Finishing after a skipped or failed test

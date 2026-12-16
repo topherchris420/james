@@ -1,13 +1,13 @@
 //! Screen context, Computer control and Settings.
 use crate::{
-    JamesApp, Page, PixelRect, ScreenTool, Tone, chat, copyable, guide, numeric_port, outline_rect,
+    JamesApp, Page, PixelRect, ScreenTool, Tone, copyable, guide, outline_rect,
     pixel_rect_from_drag, pixel_rect_to_screen, review,
     screen_context::{self, BrushColor, Point, Stroke},
     session::{SetupStep, ThemeChoice},
     theme,
 };
 use eframe::egui::{self, RichText};
-use james_models::{LocalProvider, Support};
+use james_models::Support;
 use james_platform::{Action, Key};
 
 fn paint_annotations(ui: &egui::Ui, shown: egui::Rect, source: PixelRect, strokes: &[Stroke]) {
@@ -953,7 +953,7 @@ pub fn actions(app: &mut JamesApp, ui: &mut egui::Ui) {
 
 pub fn settings(app: &mut JamesApp, ui: &mut egui::Ui) {
     ui.heading("Settings");
-    model_settings(app, ui);
+    crate::connection::settings(app, ui);
     ui.separator();
     appearance(app, ui);
     ui.separator();
@@ -966,115 +966,6 @@ pub fn settings(app: &mut JamesApp, ui: &mut egui::Ui) {
     privacy(app, ui);
     ui.separator();
     help(app, ui);
-}
-
-fn model_settings(app: &mut JamesApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Local model").size(18.0).strong());
-    ui.label("Choose the model app running on this computer. James connects only to 127.0.0.1 (this computer) on the port below.");
-    let previous_provider = app.provider;
-    ui.horizontal(|ui| {
-        let label = ui.label("Model app");
-        egui::ComboBox::from_id_salt("provider")
-            .selected_text(app.provider.label())
-            .show_ui(ui, |ui| {
-                for provider in LocalProvider::ALL {
-                    ui.selectable_value(&mut app.provider, provider, provider.label());
-                }
-            })
-            .response
-            .labelled_by(label.id);
-    });
-    if app.provider != previous_provider {
-        app.port = app.provider.default_port().to_string();
-        app.model.clear();
-        app.available_models.clear();
-        app.remote_models.clear();
-        app.info(format!(
-            "Selected {}. Start its server, then press Discover models.",
-            app.provider.label()
-        ));
-        app.save_session();
-        app.model_changed();
-    }
-    ui.horizontal(|ui| {
-        let label = ui.label("Port on this computer");
-        ui.add(egui::TextEdit::singleline(&mut app.port).desired_width(80.0))
-            .labelled_by(label.id);
-        if numeric_port(&app.port).is_err() {
-            ui.colored_label(
-                ui.visuals().error_fg_color,
-                "Enter a number from 1 to 65535",
-            );
-        }
-    });
-    ui.horizontal(|ui| {
-        if ui
-            .add_enabled(!app.busy(), egui::Button::new("Discover models"))
-            .on_hover_text("List the models offered by the app and port above.")
-            .clicked()
-        {
-            app.discover();
-        }
-        if ui
-            .add_enabled(!app.busy(), egui::Button::new("Find my model server"))
-            .on_hover_text("Check the usual ports of LM Studio, Ollama and llama.cpp on this computer and use the first server with a model.")
-            .clicked()
-        {
-            app.find_server();
-        }
-    });
-    let previous_model = app.model.clone();
-    ui.horizontal(|ui| {
-        let label = ui.label("Model");
-        let response = egui::ComboBox::from_id_salt("models")
-            .selected_text(if app.model.trim().is_empty() {
-                "Not selected"
-            } else {
-                app.model.trim()
-            })
-            .show_ui(ui, |ui| {
-                for model in app.available_models.clone() {
-                    let text = if app.remote_models.contains(&model) {
-                        format!("{model} (runs elsewhere)")
-                    } else {
-                        model.clone()
-                    };
-                    ui.selectable_value(&mut app.model, model, text);
-                }
-            })
-            .response;
-        response.labelled_by(label.id);
-    });
-    if app.available_models.is_empty() {
-        ui.horizontal(|ui| {
-            let label = ui.label("Or type a model ID");
-            ui.add(egui::TextEdit::singleline(&mut app.model).desired_width(280.0))
-                .labelled_by(label.id);
-        });
-    }
-    if app.model != previous_model && app.available_models.contains(&app.model) {
-        app.save_session();
-        app.model_changed();
-    }
-    ui.horizontal(|ui| {
-        if ui.button("Save").clicked() {
-            app.save_session();
-            app.model_changed();
-            app.info("Settings saved.");
-        }
-        if ui
-            .add_enabled(
-                !app.model.trim().is_empty(),
-                egui::Button::new("Check what this model can do"),
-            )
-            .clicked()
-        {
-            app.model_info = None;
-            app.probe_model();
-        }
-    });
-    chat::model_facts(app, ui);
-    ui.small("No cloud connection, account or API key is ever used by James itself. A model app may relay to a cloud service if you set it up that way; James shows it when the app says so.");
 }
 
 fn appearance(app: &mut JamesApp, ui: &mut egui::Ui) {
@@ -1332,8 +1223,7 @@ fn whisper_settings(app: &mut JamesApp, ui: &mut egui::Ui) {
         });
 }
 
-fn privacy(app: &mut JamesApp, ui: &mut egui::Ui) {
-    ui.label(RichText::new("Privacy and your data").size(18.0).strong());
+pub(super) fn history_choice(app: &mut JamesApp, ui: &mut egui::Ui) {
     if ui
         .checkbox(
             &mut app.keep_history,
@@ -1349,6 +1239,10 @@ fn privacy(app: &mut JamesApp, ui: &mut egui::Ui) {
             "Conversations are no longer saved. The saved copy was removed; this conversation stays until you close James."
         });
     }
+}
+fn privacy(app: &mut JamesApp, ui: &mut egui::Ui) {
+    ui.label(RichText::new("Privacy and your data").size(18.0).strong());
+    history_choice(app, ui);
     egui::Grid::new("what-is-kept")
         .num_columns(2)
         .spacing([16.0, 6.0])
@@ -1501,9 +1395,13 @@ fn help(app: &mut JamesApp, ui: &mut egui::Ui) {
         }
     }
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Run guided setup again").clicked() {
+        if ui
+            .add_enabled(!app.busy(), egui::Button::new("Run guided setup again"))
+            .clicked()
+        {
             app.setup.step = SetupStep::Welcome;
-            app.setup_note = None;
+            app.connection.clear_scan();
+            app.setup.test_passed = false;
             app.setup_reply = None;
             app.page = Page::Chat;
             app.save_session();
@@ -1518,7 +1416,7 @@ fn help(app: &mut JamesApp, ui: &mut egui::Ui) {
     });
     ui.label(format!("You're using James {}.", env!("CARGO_PKG_VERSION")));
     ui.horizontal_wrapped(|ui| {
-        ui.label("James never checks for updates by itself, because it never connects to the internet.");
+        ui.label("James checks for updates only when you open the releases page in your browser.");
         ui.hyperlink_to("See the newest release", crate::RELEASES_URL)
             .on_hover_text("Opens the releases page in your web browser. Each release lists SHA-256 checksums so you can check your download.");
     });

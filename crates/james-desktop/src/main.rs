@@ -2,6 +2,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod attachments;
 mod chat;
+mod connection;
 mod conversations;
 mod dictation_target;
 mod edge_dock;
@@ -24,6 +25,7 @@ mod settings_page;
 mod setup;
 mod shepherd_view;
 mod shortcuts;
+mod startup;
 mod team_view;
 mod theme;
 mod timing;
@@ -32,16 +34,17 @@ mod workspace_create;
 mod workspace_read;
 use eframe::egui;
 use james_models::{
-    AbortHandle, ApiError, ChatMessage, FoundServer, LocalClient, LocalProvider, ModelInfo,
-    ModelList, Problem, StreamEvent, Support,
+    AbortHandle, ApiError, ChatMessage, LocalClient, LocalProvider, Problem, StreamEvent, Support,
 };
+#[cfg(test)]
+use james_models::{FoundServer, ModelInfo};
 use james_platform::{Action, Cancellation, Key, ReviewedAction, Screenshot};
 use session::{Preferences, SavedSession, Setup, SetupStep};
 use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
-        mpsc::{self, Receiver, Sender, TryRecvError},
+        mpsc::{self, Receiver, SyncSender, TryRecvError},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -169,52 +172,6 @@ fn explain(provider: LocalProvider, port: u16, model: &str, error: ApiError) -> 
         Problem::TooSlow | Problem::Other => error.to_string(),
     }
 }
-/// Picks the first server that offers a model and says in plain words what
-/// happened. A server with no models is only chosen when nothing is set up
-/// yet, so pressing Find never replaces a working model with an empty server.
-fn describe_found(servers: &[FoundServer], has_model: bool) -> (Option<&FoundServer>, String) {
-    let usable =
-        |s: &&FoundServer| james_models::preferred_chat_model(&s.models, &s.remote).is_some();
-    let with_model = servers.iter().find(usable);
-    let shown = with_model.or_else(|| servers.first());
-    let chosen = with_model.or(shown.filter(|_| !has_model));
-    let mut note = match shown {
-        None => {
-            let ports = LocalProvider::detectable()
-                .iter()
-                .map(|(_, port)| port.to_string())
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!(
-                "No model server answered on this computer (ports {ports}). Start LM Studio or Ollama with a model, then try again. If your server uses a different port, enter it in Settings."
-            )
-        }
-        Some(found) => match james_models::preferred_chat_model(&found.models, &found.remote) {
-            Some(model) => format!(
-                "Connected to {} on port {}. James will use {model}; you can choose another model in Settings.",
-                found.provider.label(),
-                found.port
-            ),
-            None if !found.remote.is_empty() => format!(
-                "{} is running on port {}, but it only lists models that run on another computer ({}). James won't pick one of those for you. {}",
-                found.provider.label(),
-                found.port,
-                found.remote.join(", "),
-                no_model_hint(found.provider)
-            ),
-            None => format!(
-                "{} is running on port {}, but it has no models yet. {}",
-                found.provider.label(),
-                found.port,
-                no_model_hint(found.provider)
-            ),
-        },
-    };
-    if shown.is_some() && chosen.is_none() {
-        note.push_str(" Your current model settings are unchanged.");
-    }
-    (chosen, note)
-}
 /// Windows builds have no console and the window may simply vanish, so a
 /// panic on any thread is written down before the default handler runs. The
 /// report holds the version, platform, panic message, location and backtrace;
@@ -262,7 +219,7 @@ fn unreadable_notice(notice: &session::Unreadable, session: &Path) -> String {
             copy.display()
         ),
         Err(error) => format!(
-            "{what} A copy of the original could not be kept ({error}). It is still at {} until James next saves.",
+            "{what} A copy of the original could not be kept ({error}). It is still at {}. Saving is paused to protect it. Close James and check folder permissions before reopening.",
             session.display()
         ),
     }
@@ -583,8 +540,7 @@ enum WorkerResult {
     ExternalTarget(dictation_target::DictationTarget),
     ExternalDictation(Result<(dictation_target::DictationTarget, String), String>),
     ExternalDelivered(Result<(), String>),
-    Models(Result<ModelList, String>),
-    Found(Vec<FoundServer>),
+    Discovery(connection::Scan),
     /// One streamed piece of the reply in progress. Never final.
     Delta(String),
     /// The model is reasoning before it answers.
@@ -618,19 +574,19 @@ impl Worker {
         self.abort.abort();
     }
 }
-/// Where a worker parks the connection it is streaming from. Whichever side
+/// A chat holds one stream, discovery holds several. Whichever side
 /// arrives second (the handle or the Stop) performs the abort, so a Stop
 /// pressed before the connection exists still closes it the moment it does.
 #[derive(Clone, Default)]
-struct AbortSlot(Arc<Mutex<Option<AbortHandle>>>);
+struct AbortSlot(Arc<Mutex<Vec<AbortHandle>>>);
 impl AbortSlot {
-    fn slot(&self) -> std::sync::MutexGuard<'_, Option<AbortHandle>> {
+    fn slot(&self) -> std::sync::MutexGuard<'_, Vec<AbortHandle>> {
         self.0
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
     fn abort(&self) {
-        if let Some(handle) = self.slot().as_ref() {
+        for handle in self.slot().iter() {
             handle.abort();
         }
     }
@@ -639,7 +595,7 @@ impl AbortSlot {
 /// progress before its final result, and a place to register a connection.
 struct Job {
     cancel: Cancellation,
-    tx: Sender<WorkerResult>,
+    tx: SyncSender<WorkerResult>,
     abort: AbortSlot,
 }
 impl Job {
@@ -649,7 +605,7 @@ impl Job {
         }
     }
     fn arm(&self, handle: AbortHandle) {
-        *self.abort.slot() = Some(handle.clone());
+        self.abort.slot().push(handle.clone());
         if self.cancel.is_cancelled() {
             handle.abort();
         }
@@ -737,11 +693,7 @@ struct JamesApp {
     port: String,
     provider: LocalProvider,
     model: String,
-    available_models: Vec<String>,
-    remote_models: Vec<String>,
-    /// What the server says the model can do, keyed by model ID.
-    model_info: Option<(String, ModelInfo)>,
-    info_worker: Option<(String, Receiver<ModelInfo>)>,
+    connection: connection::Connection,
     messages: Vec<ChatMessage>,
     archives: Vec<conversations::Conversation>,
     show_history: bool,
@@ -853,8 +805,6 @@ struct JamesApp {
     voices_worker: Option<Receiver<Vec<String>>>,
     listening: james_platform::Listening,
     setup: Setup,
-    /// The outcome of the last Find my model server.
-    setup_note: Option<String>,
     /// The test message's reply, or why it failed.
     setup_reply: Option<Result<String, String>>,
     setup_sent_at: Option<Instant>,
@@ -864,6 +814,9 @@ struct JamesApp {
     prefs: Preferences,
     applied: Option<Preferences>,
     keep_history: bool,
+    /// Independent of the dismissible notice. A failed backup must never
+    /// turn the next autosave into a destructive overwrite.
+    protect_original: bool,
     /// Kept visible until a save succeeds, even when another status arrives.
     save_error: Option<String>,
     /// An internal error report from an earlier run, until the user dismisses it.
@@ -900,7 +853,7 @@ impl JamesApp {
             "Welcome. Connect a model on this computer to begin.".into()
         } else {
             format!(
-                "Ready · {} on {} at 127.0.0.1:{}",
+                "Selected · {} on {} at 127.0.0.1:{}",
                 saved.model,
                 saved.provider.label(),
                 saved.port
@@ -910,10 +863,7 @@ impl JamesApp {
             port: saved.port.to_string(),
             provider: saved.provider,
             model: saved.model,
-            available_models: Vec::new(),
-            remote_models: Vec::new(),
-            model_info: None,
-            info_worker: None,
+            connection: connection::Connection::new(saved.reported_remote),
             messages: saved.messages,
             archives: saved.archives,
             show_history: false,
@@ -1006,7 +956,6 @@ impl JamesApp {
             available_voices: None,
             voices_worker: None,
             setup,
-            setup_note: None,
             setup_reply: None,
             setup_sent_at: None,
             setup_answered_in: None,
@@ -1016,6 +965,7 @@ impl JamesApp {
             keep_history: saved.keep_history,
             save_error: None,
             crash_report,
+            protect_original: session_notice.as_ref().is_some_and(|n| n.kept.is_err()),
             session_notice,
             whats_new,
             show_shortcuts: false,
@@ -1062,10 +1012,15 @@ impl JamesApp {
                 self.receipt = None;
             }
         }
+        if self.protect_original {
+            self.save_error = Some("Saving is paused to protect your unreadable session. Close James, check the folder permissions and reopen it.".into());
+            return false;
+        }
         let saved = SavedSession {
             port: numeric_port(&self.port).unwrap_or(self.provider.default_port()),
             provider: self.provider,
             model: self.model.trim().to_owned(),
+            reported_remote: self.runs_elsewhere(),
             messages: if self.keep_history {
                 self.messages.clone()
             } else {
@@ -1177,48 +1132,6 @@ impl JamesApp {
         self.save_session();
     }
     /// Facts about the current model, if the server has answered for it.
-    fn info_now(&self) -> Option<&ModelInfo> {
-        self.model_info
-            .as_ref()
-            .filter(|(model, _)| *model == self.model.trim())
-            .map(|(_, info)| info)
-    }
-    fn vision(&self) -> Support {
-        self.info_now().map_or(Support::Unknown, |i| i.vision)
-    }
-    /// Asks the server, in the background, what the current model can do.
-    fn probe_model(&mut self) {
-        let model = self.model.trim().to_owned();
-        let Ok(port) = numeric_port(&self.port) else {
-            return;
-        };
-        if model.is_empty()
-            || self.info_worker.as_ref().is_some_and(|(m, _)| *m == model)
-            || self.info_now().is_some()
-        {
-            return;
-        }
-        let provider = self.provider;
-        let (tx, rx) = mpsc::channel();
-        let asked = model.clone();
-        std::thread::spawn(move || {
-            let info = LocalClient::for_provider(provider, port)
-                .map(|client| client.model_info(&asked))
-                .unwrap_or_default();
-            let _ = tx.send(info);
-        });
-        self.info_worker = Some((model, rx));
-    }
-    fn poll_info(&mut self) {
-        let Some((model, rx)) = self.info_worker.take() else {
-            return;
-        };
-        match rx.try_recv() {
-            Ok(info) => self.model_info = Some((model, info)),
-            Err(TryRecvError::Empty) => self.info_worker = Some((model, rx)),
-            Err(TryRecvError::Disconnected) => {}
-        }
-    }
     /// Loads the installed reading voices once, off the UI thread, because the
     /// query launches a short-lived OS helper. Safe to call every frame.
     fn load_voices(&mut self) {
@@ -1262,13 +1175,7 @@ impl JamesApp {
             Err(TryRecvError::Disconnected) => {}
         }
     }
-    /// Forgets facts about a model when the selection changes, and asks again.
-    fn model_changed(&mut self) {
-        self.pending = None;
-        self.settings_proposal = None;
-        self.history_note = None;
-        self.probe_model();
-    }
+    /// Start one task with bounded progress delivery and a single final result.
     fn launch(
         &mut self,
         label: &'static str,
@@ -1276,7 +1183,9 @@ impl JamesApp {
     ) {
         let cancel = Cancellation::default();
         let abort = AbortSlot::default();
-        let (tx, rx) = mpsc::channel();
+        // Backpressure keeps a burst of tiny deltas from filling memory
+        // while the UI is paused. Never wait for this queue on the UI thread.
+        let (tx, rx) = mpsc::sync_channel(64);
         let job = Job {
             cancel: cancel.clone(),
             tx,
@@ -1319,33 +1228,6 @@ impl JamesApp {
             self.info("Pending action cancelled. Nothing was sent.");
         }
     }
-    fn discover(&mut self) {
-        match numeric_port(&self.port) {
-            Err(e) => self.fail(e),
-            Ok(port) => {
-                let provider = self.provider;
-                let model = self.model.clone();
-                self.launch_model("Asking the server which models it has...", move |_| {
-                    WorkerResult::Models(
-                        LocalClient::for_provider(provider, port)
-                            .and_then(|c| c.list())
-                            .map_err(|e| explain(provider, port, &model, e)),
-                    )
-                });
-            }
-        }
-    }
-    /// Asks the default loopback ports of the known providers which models
-    /// they offer, then selects the first server with a model.
-    fn find_server(&mut self) {
-        if self.busy() {
-            return;
-        }
-        self.setup_note = None;
-        self.launch_model("Looking for a model server on this computer...", |_| {
-            WorkerResult::Found(james_models::find_servers(&LocalProvider::detectable()))
-        });
-    }
     /// Builds and sends one model request. Returns false (with the reason in
     /// the status line) when nothing was sent.
     fn send(&mut self, mode: Ask) -> bool {
@@ -1353,7 +1235,7 @@ impl JamesApp {
             return false;
         }
         let text = match mode {
-            Ask::Test => TEST_QUESTION.to_owned(),
+            Ask::Test => return self.test_model(),
             Ask::Guide if self.draft.trim().is_empty() => GUIDE_QUESTION.to_owned(),
             _ => self.draft.trim().to_owned(),
         };
@@ -1447,14 +1329,7 @@ impl JamesApp {
         } else {
             Vec::new()
         };
-        let mut context = vec![ChatMessage::new(
-            "system",
-            if mode == Ask::Test {
-                TEST_CONTEXT
-            } else {
-                SYSTEM_CONTEXT
-            },
-        )];
+        let mut context = vec![ChatMessage::new("system", SYSTEM_CONTEXT)];
         if mode == Ask::Guide {
             context.push(ChatMessage::new("system", GUIDE_CONTEXT));
         } else if mode == Ask::Chat && self.voice != voice::Phase::Off {
@@ -1592,11 +1467,9 @@ impl JamesApp {
             elapsed_ms: None,
             started: Some(Instant::now()),
         });
-        if mode != Ask::Test {
-            self.messages.push(ChatMessage::new("user", text));
-            self.draft.clear();
-            self.page = Page::Chat;
-        }
+        self.messages.push(ChatMessage::new("user", text));
+        self.draft.clear();
+        self.page = Page::Chat;
         self.attach_screen = false;
         // The selected files are only consumed when the request succeeds; the
         // exact frozen selection is kept here and restored on any failure.
@@ -1620,7 +1493,7 @@ impl JamesApp {
                 Ask::Plan => "Preparing one action for review...",
                 Ask::Guide => "Looking at your screen...",
                 Ask::Chat => "Asking the local model...",
-                Ask::Test => "Sending a test message...",
+                Ask::Test => unreachable!("test messages use an isolated request"),
             },
             move |job| {
                 // The screenshot, when there is one, is first and is the only
@@ -1892,13 +1765,13 @@ impl JamesApp {
                 self.file_instruction.clear();
                 self.crash_report = None;
                 self.session_notice = None;
+                self.protect_original = false;
                 self.model.clear();
-                self.model_info = None;
-                self.available_models.clear();
-                self.remote_models.clear();
+                self.connection = connection::Connection::default();
+                self.provider = LocalProvider::default();
+                self.port = self.provider.default_port().to_string();
                 self.setup = Setup::default();
                 self.setup_reply = None;
-                self.setup_note = None;
                 self.prefs = Preferences::default();
                 self.shortcut_drafts = [
                     self.prefs.shortcut_chords.summon.label(),
@@ -2583,10 +2456,10 @@ impl JamesApp {
         }
         false
     }
-    /// Applies everything the worker has reported since the last frame:
-    /// streamed text first, then at most one final result.
+    /// Bound work per frame so Stop and keyboard navigation stay responsive
+    /// even when a server sends a long series of very small events.
     fn receive(&mut self, ctx: &egui::Context) {
-        loop {
+        for _ in 0..128 {
             let Some(worker) = self.worker.take() else {
                 return;
             };
@@ -2644,6 +2517,7 @@ impl JamesApp {
                 }
             }
         }
+        ctx.request_repaint();
     }
     fn finish(&mut self, ctx: &egui::Context, worker: &Worker, result: WorkerResult) {
         if matches!(&result, WorkerResult::Screen(_)) {
@@ -2725,63 +2599,7 @@ impl JamesApp {
                 }
             }
             WorkerResult::SelectionLoaded(Err(error)) => self.fail(error),
-            WorkerResult::Models(Ok(list)) => {
-                self.available_models = list.models;
-                self.remote_models = list.remote;
-                if !self.available_models.contains(&self.model) {
-                    self.model = james_models::preferred_chat_model(
-                        &self.available_models,
-                        &self.remote_models,
-                    )
-                    .cloned()
-                    .unwrap_or_default();
-                }
-                if self.available_models.is_empty() {
-                    self.tell(
-                        Tone::Warn,
-                        format!(
-                            "{} is running, but it has no models yet. {}",
-                            self.provider.label(),
-                            no_model_hint(self.provider)
-                        ),
-                    );
-                } else {
-                    self.info(format!(
-                        "{} answered with {} model{}.",
-                        self.provider.label(),
-                        self.available_models.len(),
-                        if self.available_models.len() == 1 {
-                            ""
-                        } else {
-                            "s"
-                        }
-                    ));
-                }
-                self.save_session();
-                self.model_changed();
-            }
-            WorkerResult::Found(servers) => {
-                let has_model = !self.model.trim().is_empty();
-                let (chosen, note) = describe_found(&servers, has_model);
-                let tone = if chosen.is_some_and(|f| !f.models.is_empty()) {
-                    Tone::Info
-                } else {
-                    Tone::Warn
-                };
-                if let Some(found) = chosen {
-                    self.provider = found.provider;
-                    self.port = found.port.to_string();
-                    self.available_models = found.models.clone();
-                    self.remote_models = found.remote.clone();
-                    self.model = james_models::preferred_chat_model(&found.models, &found.remote)
-                        .cloned()
-                        .unwrap_or_default();
-                    self.save_session();
-                    self.model_changed();
-                }
-                self.tell(tone, note.clone());
-                self.setup_note = Some(note);
-            }
+            WorkerResult::Discovery(scan) => self.apply_scan(scan),
             WorkerResult::Delta(_) | WorkerResult::Thinking => {
                 unreachable!("progress is applied in receive()")
             }
@@ -2799,7 +2617,7 @@ impl JamesApp {
                     self.model.trim()
                 ));
                 // Facts such as the loaded context window may be known now.
-                self.model_info = None;
+                self.connection.facts = None;
                 self.probe_model();
             }
             WorkerResult::Chat(Err(e), Ask::Test) => {
@@ -2833,7 +2651,7 @@ impl JamesApp {
                 self.save_session();
                 if self.info_now().is_some_and(|i| i.context_tokens.is_none()) {
                     // A model loads on first use; its window may be known now.
-                    self.model_info = None;
+                    self.connection.facts = None;
                     self.probe_model();
                 }
                 if mode == Ask::Plan {
@@ -3002,8 +2820,7 @@ impl JamesApp {
                     "The reply stopped early and is marked as incomplete: {e}"
                 ));
             }
-            WorkerResult::Models(Err(e))
-            | WorkerResult::Chat(Err(e), _)
+            WorkerResult::Chat(Err(e), _)
             | WorkerResult::Screen(Err(e))
             | WorkerResult::Dictation(Err(e))
             | WorkerResult::Speech(Err(e)) => {
@@ -3307,18 +3124,30 @@ impl JamesApp {
     fn uses_compact_menus(&self, ctx: &egui::Context) -> bool {
         self.compact && ctx.screen_rect().width() < 336.0
     }
+    // Give first-run setup the full window without hiding a pending review.
+    fn focused_setup(&self) -> bool {
+        !self.compact
+            && self.page == Page::Chat
+            && !self.setup_done()
+            && !self.recovery.needs_check()
+    }
+
+    fn page_choices(&mut self, ui: &mut egui::Ui) {
+        for (page, label, _) in Page::ALL {
+            if ui.selectable_value(&mut self.page, page, label).clicked() {
+                self.focus_composer = page == Page::Chat;
+                ui.close_menu();
+            }
+        }
+    }
+
     fn top_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("brand").show(ctx, |ui| {
             ui.add_space(6.0);
             if self.uses_compact_menus(ctx) {
                 ui.horizontal_wrapped(|ui| {
                     ui.menu_button("Pages", |ui| {
-                        for (page, label, _) in Page::ALL {
-                            if ui.selectable_value(&mut self.page, page, label).clicked() {
-                                self.focus_composer = page == Page::Chat;
-                                ui.close_menu();
-                            }
-                        }
+                        self.page_choices(ui);
                         ui.separator();
                         if self.floating.launcher(ui) {
                             ui.close_menu();
@@ -3329,10 +3158,7 @@ impl JamesApp {
                         self.set_compact(ctx, false);
                     }
                 });
-                if self
-                    .info_now()
-                    .is_some_and(|info| info.remote_host.is_some())
-                {
+                if self.runs_elsewhere() {
                     ui.colored_label(ui.visuals().warn_fg_color, "Model runs elsewhere");
                 }
                 ui.add_space(6.0);
@@ -3346,7 +3172,10 @@ impl JamesApp {
                         .color(theme::accent(ui)),
                 );
                 ui.separator();
-                if !self.compact {
+                if self.focused_setup() {
+                    ui.menu_button("Pages", |ui| self.page_choices(ui));
+                }
+                if !self.compact && ui.available_width() >= 720.0 {
                     ui.label("Your local research companion");
                 }
                 if ui
@@ -3415,6 +3244,9 @@ impl JamesApp {
         }
     }
     fn sidebar(&mut self, ctx: &egui::Context) {
+        if self.focused_setup() {
+            return;
+        }
         if self.compact {
             if self.uses_compact_menus(ctx) {
                 return;
@@ -3436,55 +3268,63 @@ impl JamesApp {
             .default_width(196.0)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.add_space(12.0);
-                let shortcut = if cfg!(target_os = "macos") {
-                    "⌘"
-                } else {
-                    "Ctrl+"
-                };
-                for (page, label, key) in Page::ALL {
-                    let response = ui
-                        .selectable_value(&mut self.page, page, label)
-                        .on_hover_text(format!("{shortcut}{}", key.name()));
-                    if response.clicked() && page == Page::Chat {
-                        self.focus_composer = true;
-                    }
-                    ui.add_space(4.0);
-                }
-                ui.separator();
-                let accent = theme::accent(ui);
-                ui.label(egui::RichText::new("LAB").small().color(accent));
-                ui.label(&self.lab.status);
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new("VOICE").small().color(accent));
-                ui.label(self.voice.label());
-                ui.add_space(8.0);
-                ui.small("You decide what James sees and which actions run.");
-                if self.recovery.needs_check() {
-                    ui.add_space(6.0);
-                    if ui
-                        .add(egui::Button::new(
-                            egui::RichText::new("Check the last action")
-                                .color(ui.visuals().warn_fg_color),
-                        ))
-                        .clicked()
-                    {
-                        self.page = Page::Actions;
-                    }
-                }
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-                    ui.add_space(8.0);
-                    ui.small(format!("James {}", env!("CARGO_PKG_VERSION")));
-                    ui.hyperlink_to("Report a problem", ISSUES_URL);
-                    ui.hyperlink_to("Help and troubleshooting", HELP_URL);
-                    if ui
-                        .button("Shortcuts (F1)")
-                        .on_hover_text("Keyboard shortcuts")
-                        .clicked()
-                    {
-                        self.show_shortcuts = true;
-                    }
-                });
+                let height = ui.available_height();
+                egui::ScrollArea::vertical()
+                    .id_salt("sidebar-links")
+                    .show(ui, |ui| {
+                        ui.add_space(12.0);
+                        let shortcut = if cfg!(target_os = "macos") {
+                            "⌘"
+                        } else {
+                            "Ctrl+"
+                        };
+                        for (page, label, key) in Page::ALL {
+                            let response = ui
+                                .selectable_value(&mut self.page, page, label)
+                                .on_hover_text(format!("{shortcut}{}", key.name()));
+                            if response.clicked() && page == Page::Chat {
+                                self.focus_composer = true;
+                            }
+                            ui.add_space(4.0);
+                        }
+                        ui.separator();
+                        let accent = theme::accent(ui);
+                        ui.label(egui::RichText::new("LAB").small().color(accent));
+                        ui.label(&self.lab.status);
+                        ui.add_space(8.0);
+                        ui.label(egui::RichText::new("VOICE").small().color(accent));
+                        ui.label(self.voice.label());
+                        if height >= 610.0 {
+                            ui.add_space(8.0);
+                            ui.small("You decide what James sees and which actions run.");
+                        }
+                        if self.recovery.needs_check() {
+                            ui.add_space(6.0);
+                            if ui
+                                .add(egui::Button::new(
+                                    egui::RichText::new("Check the last action")
+                                        .color(ui.visuals().warn_fg_color),
+                                ))
+                                .clicked()
+                            {
+                                self.page = Page::Actions;
+                            }
+                        }
+                        // Keep links in the same scroll flow as status and recovery.
+                        // A bottom-up footer used to cover these at small heights.
+                        ui.add_space((height - ui.min_size().y - 122.0).max(8.0));
+                        ui.separator();
+                        if ui
+                            .button("Shortcuts (F1)")
+                            .on_hover_text("Keyboard shortcuts")
+                            .clicked()
+                        {
+                            self.show_shortcuts = true;
+                        }
+                        ui.hyperlink_to("Help and troubleshooting", HELP_URL);
+                        ui.hyperlink_to("Report a problem", ISSUES_URL);
+                        ui.small(format!("James {}", env!("CARGO_PKG_VERSION")));
+                    });
             });
     }
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -3682,7 +3522,7 @@ impl JamesApp {
             || self.team.active()
             || self.lab_interop.busy()
             || (self.page == Page::Team && self.team.started())
-            || self.info_worker.is_some()
+            || self.connection.probing()
             || self.lab.finding()
         {
             ctx.request_repaint_after(Duration::from_millis(100));
@@ -3695,7 +3535,10 @@ impl JamesApp {
                         ui.visuals().error_fg_color,
                         format!("Your latest changes could not be saved. {error}"),
                     );
-                    if ui.button("Retry saving").clicked() && self.save_session() {
+                    if !self.protect_original
+                        && ui.button("Retry saving").clicked()
+                        && self.save_session()
+                    {
                         self.info("Your conversation and settings were saved.");
                     }
                 });
@@ -3723,7 +3566,7 @@ impl JamesApp {
             if self.page == Page::Chat {
                 if in_setup {
                     egui::ScrollArea::vertical()
-                        .id_salt("setup")
+                        .id_salt(("setup", self.setup.step as u8))
                         .show(ui, |ui| setup::ui(self, ui, ctx));
                 } else {
                     chat::header(self, ui);
@@ -3756,6 +3599,7 @@ impl Drop for JamesApp {
     fn drop(&mut self) {
         if let Some(mut worker) = self.worker.take() {
             worker.stop();
+            drop(worker.rx); // Wake a sender blocked on a full queue before joining.
             // Let native helpers observe cancellation and terminate before exiting.
             // HTTP requests have no effects and may finish independently at the server.
             if worker.wait_on_close
@@ -3786,7 +3630,6 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     let session = session::default_session_path();
-    record_panics(session::crash_report_path(&session));
     let mut viewport = egui::ViewportBuilder::default()
         .with_inner_size([1120.0, 820.0])
         .with_min_inner_size([760.0, 560.0])
@@ -3802,7 +3645,7 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "James",
         options,
-        Box::new(move |_| Ok(Box::new(JamesApp::new(session)))),
+        Box::new(move |_| Ok(Box::new(startup::Desktop::open(session)))),
     )
 }
 #[cfg(test)]

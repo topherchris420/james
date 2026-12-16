@@ -21,8 +21,8 @@ No terminal is needed if you use LM Studio.
 - [Getting help](#getting-help)
 
 > James 0.4.0 is a **developer preview**. It has been tested with real model
-> apps on Linux, but not yet on a physical Windows PC or Mac by a person. See
-> [what has been verified](END_USER_READINESS.md).
+> apps on Linux and an earlier Windows build was tried under ARM64 emulation.
+> See [what has been verified](END_USER_READINESS.md).
 
 ## What you need
 
@@ -130,6 +130,32 @@ your computer, such as llama.cpp's `llama-server`.
 
 Open James. The first time, it walks you through five short steps. Your
 progress is saved after each one, so you can close James and come back.
+
+### If you built the latest source
+
+These controls are new since the preview.7 download. The screenshots below
+show an earlier version.
+
+- If your model app is already running, choose **Find a running model**.
+  James checks model lists on this computer without sending a chat message.
+  Select the server and model you want. **Other ports checked** shows why
+  other apps did not answer. **Stop** cancels a search.
+- For a custom port, open **Use a different port** in Connect or Settings.
+  Pick the app, enter its port and choose **Discover models**. If the app
+  cannot list models, enter its exact model ID and choose **Save**. A new
+  search leaves your selected model in place until you choose another.
+- Check the model name and any **runs elsewhere** warning before sending.
+  Choose **Next: say hello**, then **Send a test message**. Later, expand
+  **Test this connection** in Settings to repeat the greeting without
+  adding it to chat history or replacing the last answer's request evidence.
+- On the last step, clear **Keep my conversations on this computer** to use
+  memory-only chat. Changing this also removes earlier saved chats from the
+  active session on a successful save. Team data, recovery copies and the
+  model app's own logs are separate.
+- Choose **Finish setup**. Select **Summarize notes** or another starter,
+  add your own details, then choose **Send**. Starters never send by themselves.
+
+### If you downloaded preview.7
 
 <p align="center"><img src="assets/james-welcome.png" alt="Earlier Welcome screen showing the Get started button and the screen-sharing and input review introductions." width="760" /></p>
 
@@ -247,9 +273,16 @@ James explains what happened in the line of text under the message box, says
 what to do, and shows the model app's own words in brackets. A red message
 also has a **Troubleshooting** link back to this table.
 
+In builds with the new setup, **James is already open** means another
+window owns this profile. Switch to it or close it, then choose **Try again**.
+The empty `profile.lock` file is normal even after you exit. Leave it in place.
+
 If James cannot save your conversation or settings, a warning stays above
 every page until saving succeeds. Check free disk space and that your
 account can write to James's data folder, then choose **Retry saving**.
+If James says **Saving is paused**, it could not preserve the original.
+Copy any new work you want to keep before quitting, check the folder
+and reopen James. Dismissing the warning does not re-enable saving.
 
 If James cannot read what it saved last time (the file was damaged, or a
 different version of James saved a setting this one does not know), it says
@@ -262,7 +295,7 @@ data…** removes it too.
 
 | James says | What to do |
 | --- | --- |
-| *No model server answered on this computer* | Make sure LM Studio or Ollama is open with its server started, then press **Find my model server** again. If your model app uses an unusual port, set it in **Settings**. |
+| *No answer. Start the server or check its port.* (preview.7 says *No model server answered on this computer*) | Make sure LM Studio or Ollama is open with its server started, then press **Find my model server** again. If your model app uses an unusual port, set it in **Settings**. |
 | *James can't reach LM Studio on port 1234* (or Ollama, llama.cpp) | The model app isn't running, or its server is off. Start it (in LM Studio: the **Developer** tab) and press **Try again**. |
 | *… is running, but it has no models yet* | Download and load a model in your model app, then try again. With Ollama, `ollama pull gemma3:4b`. |
 | *… doesn't have the model “…” ready* | The model was removed or renamed in the model app. Download or load it again, or choose another model in **Settings**. |

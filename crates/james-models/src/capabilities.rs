@@ -1,7 +1,7 @@
 //! What a model can do, as far as its own server says.
 //!
 //! James never infers a capability from a model's name. Each provider gets
-//! one or two read-only, bounded requests on the same loopback port, and
+//! up to three read-only, bounded requests on the same loopback port, and
 //! anything the server does not state stays [`Support::Unknown`]. A failed
 //! probe is never an error the user has to deal with: it just leaves the
 //! facts unknown, and the UI says so instead of pretending.
@@ -88,8 +88,7 @@ impl LocalClient {
     /// Asks the server what `model` can do. Read-only and bounded to a few
     /// seconds; unanswered questions stay [`Support::Unknown`].
     pub fn model_info(&self, model: &str) -> ModelInfo {
-        let model = model.trim();
-        if model.is_empty() || model.len() > 256 {
+        if !crate::valid_model_id(model) {
             return ModelInfo::default();
         }
         match self.provider {

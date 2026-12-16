@@ -103,10 +103,10 @@ Recommends: libwayland-client0, libx11-6, libxcursor1, libxi6, libxrandr2
 Suggests: gnome-screenshot | spectacle | grim | imagemagick, espeak-ng | speech-dispatcher, pulseaudio-utils | alsa-utils | sox | ffmpeg
 Homepage: https://github.com/topherchris420/james
 Description: desktop AI companion that asks before it touches anything
- James talks to an AI model running on this computer (LM Studio, Ollama,
- llama.cpp or another OpenAI-compatible server) and never connects anywhere
- else. It sees the screen only when you capture it, and speaks and listens
- with tools on this computer.
+ James connects to LM Studio, Ollama, llama.cpp or another compatible
+ model server on this computer. The server can forward requests to a
+ remote model. James captures the screen on request and uses local
+ tools for speech on Linux.
 CONTROL
 deb="${dist}/james_${version}_${deb_arch}.deb"
 dpkg-deb --root-owner-group --build "$package" "$deb" >/dev/null

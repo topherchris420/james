@@ -259,7 +259,7 @@ fn the_unreadable_session_notice_says_what_was_restored_and_where_the_original_i
         "{not_kept}"
     );
     assert!(
-        not_kept.contains("/data/session.json until James next saves"),
+        not_kept.contains("/data/session.json. Saving is paused to protect it"),
         "{not_kept}"
     );
 }
@@ -307,7 +307,7 @@ fn stop_before_the_connection_exists_still_closes_it_at_once() {
         std::thread::sleep(Duration::from_secs(10));
         let _ = socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
     });
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = mpsc::sync_channel(64);
     let job = Job {
         cancel: Cancellation::default(),
         tx,
@@ -396,52 +396,45 @@ fn failures_come_with_a_next_step_and_the_servers_own_words() {
 
 #[test]
 fn find_prefers_a_server_with_a_local_chat_model() {
-    let (chosen, note) = describe_found(&[], false);
-    assert!(chosen.is_none());
-    assert!(note.contains("1234, 11434, 8080"), "{note}");
-
+    let mut app = JamesApp::new(session::scratch_dir("find").join("session.json"));
     let empty = FoundServer {
         provider: LocalProvider::LmStudio,
         port: 1234,
-        models: Vec::new(),
-        remote: Vec::new(),
+        models: vec![],
+        remote: vec![],
     };
-    let (chosen, note) = describe_found(std::slice::from_ref(&empty), false);
-    assert_eq!(chosen, Some(&empty));
-    assert!(note.contains("no models yet"), "{note}");
-    // A working setup is never swapped for a server with nothing to run.
-    let (chosen, note) = describe_found(std::slice::from_ref(&empty), true);
-    assert!(chosen.is_none());
-    assert!(
-        note.ends_with("Your current model settings are unchanged."),
-        "{note}"
-    );
-
-    // A server offering only cloud models is reported, never chosen as working.
     let cloud_only = FoundServer {
         provider: LocalProvider::Ollama,
         port: 11434,
         models: vec!["gpt-oss:20b-cloud".into()],
         remote: vec!["gpt-oss:20b-cloud".into()],
     };
-    let (chosen, note) = describe_found(std::slice::from_ref(&cloud_only), true);
-    assert!(chosen.is_none());
-    assert!(
-        note.contains("only lists models that run on another computer"),
-        "{note}"
-    );
-
+    let port = gui::closed_port();
     let ollama = FoundServer {
         provider: LocalProvider::Ollama,
-        port: 11434,
+        port,
         models: vec!["nomic-embed-text:latest".into(), "qwen3:4b".into()],
-        remote: Vec::new(),
+        remote: vec![],
     };
-    let servers = [empty, cloud_only, ollama.clone()];
-    let (chosen, note) = describe_found(&servers, true);
-    assert_eq!(chosen, Some(&ollama));
-    assert!(note.contains("Ollama on port 11434"), "{note}");
-    assert!(note.contains("qwen3:4b"), "{note}");
+    app.apply_scan(connection::Scan {
+        requested: None,
+        outcomes: vec![Ok(empty.clone()), Ok(cloud_only.clone()), Ok(ollama)],
+    });
+    assert_eq!(app.model, "qwen3:4b");
+    assert_eq!(app.provider, LocalProvider::Ollama);
+    assert_eq!(app.port, port.to_string());
+    for outcomes in [vec![], vec![Ok(empty)], vec![Ok(cloud_only)]] {
+        let requested = app.target();
+        app.apply_scan(connection::Scan {
+            requested: requested.clone(),
+            outcomes,
+        });
+        assert_eq!(app.target(), requested);
+        assert!(
+            app.status
+                .ends_with("Your current model settings are unchanged.")
+        );
+    }
 }
 
 #[test]

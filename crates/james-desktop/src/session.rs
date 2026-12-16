@@ -154,6 +154,9 @@ pub struct SavedSession {
     pub port: u16,
     pub provider: LocalProvider,
     pub model: String,
+    /// Keep a known remote warning visible across restarts, including while
+    /// waiting for the server to confirm its current capabilities.
+    pub reported_remote: bool,
     pub messages: Vec<ChatMessage>,
     /// Other local conversations, newest first; absent in older session files.
     pub archives: Vec<Conversation>,
@@ -198,6 +201,7 @@ impl Default for SavedSession {
             port: 1234,
             provider: LocalProvider::LmStudio,
             model: String::new(),
+            reported_remote: false,
             messages: Vec::new(),
             archives: Vec::new(),
             lab_port: 5173,
@@ -321,11 +325,22 @@ pub fn load(path: &Path) -> Loaded {
     ] {
         let _ = tighten(&file, false);
     }
-    let bytes = match std::fs::metadata(path) {
+    let bytes = match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return Loaded {
                 session: SavedSession::default(),
                 unreadable: None,
+            };
+        }
+        // Never read from a pipe, rename a directory or follow a link
+        // while attempting to restore an ordinary session file.
+        Ok(meta) if !meta.is_file() => {
+            return Loaded {
+                session: SavedSession::default(),
+                unreadable: Some(Unreadable {
+                    kept: Err("The session path is not a regular file".into()),
+                    recovered: false,
+                }),
             };
         }
         // Nothing to lose; the next save replaces it.
@@ -547,10 +562,13 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(&temp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
-    std::fs::rename(&temp, path)?;
+    if let Err(error) = written.and_then(|()| std::fs::rename(&temp, path)) {
+        // A failed save should not leave conversation text in a staging file.
+        let _ = std::fs::remove_file(&temp);
+        return Err(error);
+    }
     sync_dir(parent);
     Ok(())
 }
@@ -868,6 +886,17 @@ mod tests {
         let restored = load(&path).session;
         assert_eq!(restored.archives, loaded.archives);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn failed_rename_discards_the_temporary_copy() {
+        let dir = scratch_dir("staging-cleanup");
+        let path = dir.join("session.json");
+        std::fs::create_dir_all(&path).unwrap();
+        assert!(write_private(&path, b"conversation text").is_err());
+        assert!(path.is_dir());
+        assert!(!dir.join("session.json.tmp").exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

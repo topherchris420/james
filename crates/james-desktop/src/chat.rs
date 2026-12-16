@@ -26,14 +26,19 @@ pub fn connection_badge(app: &mut JamesApp, ui: &mut egui::Ui) {
     if model.is_empty() {
         if ui
             .button("No model connected")
-            .on_hover_text("Open setup to connect a model on this computer")
+            .on_hover_text("Connect a model on this computer")
             .clicked()
         {
-            app.page = Page::Chat;
+            app.page = if app.setup_done() {
+                Page::Settings
+            } else {
+                Page::Chat
+            };
+            ui.close_menu();
         }
         return;
     }
-    let remote = app.info_now().and_then(|i| i.remote_host.clone());
+    let remote = app.remote_destination();
     let (text, color) = match &remote {
         Some(_) => (
             format!("{model} · runs elsewhere"),
@@ -57,7 +62,11 @@ pub fn connection_badge(app: &mut JamesApp, ui: &mut egui::Ui) {
         ),
     };
     if ui
-        .add(egui::Button::new(RichText::new(text).color(color)).frame(false))
+        .add(
+            egui::Button::new(RichText::new(text).color(color))
+                .frame(false)
+                .truncate(),
+        )
         .on_hover_text(hover)
         .clicked()
     {
@@ -68,8 +77,13 @@ pub fn connection_badge(app: &mut JamesApp, ui: &mut egui::Ui) {
 
 /// What the server says about the current model, in one or two short lines.
 pub fn model_facts(app: &JamesApp, ui: &mut egui::Ui) {
+    if let Some(host) = app.remote_destination() {
+        ui.colored_label(ui.visuals().warn_fg_color, format!(
+            "{} says this model runs on {host}, not on this computer. What you send it leaves this computer.",
+            app.provider.label()));
+    }
     let Some(info) = app.info_now() else {
-        if app.info_worker.is_some() {
+        if app.connection.probing() {
             ui.small("Asking the model server what this model can do…");
         }
         return;
@@ -106,15 +120,6 @@ pub fn model_facts(app: &JamesApp, ui: &mut egui::Ui) {
         app.provider.label(),
         info.source.unwrap_or("its model list")
     ));
-    if let Some(host) = &info.remote_host {
-        ui.colored_label(
-            ui.visuals().warn_fg_color,
-            format!(
-                "{} says this model runs on {host}, not on this computer. What you send it leaves this computer.",
-                app.provider.label()
-            ),
-        );
-    }
     if info.chat == Support::No {
         ui.colored_label(
             ui.visuals().warn_fg_color,
@@ -459,6 +464,58 @@ pub fn history(app: &mut JamesApp, ctx: &egui::Context) {
     }
 }
 
+fn starters(app: &mut JamesApp, ui: &mut egui::Ui) {
+    ui.heading("Ask James");
+    if app.model.is_empty() {
+        ui.label(
+            "Connect a model to get your first reply. Your draft stays here while you choose one.",
+        );
+        if ui.add(theme::primary(ui, "Connect a model")).clicked() {
+            app.page = Page::Settings;
+        }
+        return;
+    }
+    ui.label("Choose a prompt to edit, or write your own below.");
+    let everyday = [
+        (
+            "Explain a topic",
+            "Explain this topic in plain language, then give me one everyday example. The topic is ",
+        ),
+        (
+            "Summarize notes",
+            "Turn these notes into a short summary, decisions and open questions. Use only the notes I provide.\n\n",
+        ),
+        (
+            "Draft a reply",
+            "Help me write a concise and friendly reply to this message. Ask about any missing details first.\n\n",
+        ),
+    ];
+    for (section, examples) in [("Everyday", everyday), ("Research", EXAMPLES)] {
+        if !app.compact {
+            ui.add_space(10.0);
+            ui.label(
+                RichText::new(section)
+                    .small()
+                    .color(theme::accent(ui))
+                    .strong(),
+            );
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (label, prompt) in examples {
+                if ui
+                    .add_enabled(app.draft.is_empty(), egui::Button::new(label))
+                    .on_hover_text(prompt)
+                    .on_disabled_hover_text("Your draft is already in the message box.")
+                    .clicked()
+                {
+                    app.draft = prompt.to_owned();
+                    app.focus_composer = true;
+                }
+            }
+        });
+    }
+}
+
 pub fn conversation(app: &mut JamesApp, ui: &mut egui::Ui) {
     crash_notice(app, ui);
     if app.recovery.needs_check() {
@@ -473,23 +530,19 @@ pub fn conversation(app: &mut JamesApp, ui: &mut egui::Ui) {
         });
     }
     if app.messages.is_empty() && app.streaming.is_none() && !app.thinking {
-        ui.add_space(24.0);
-        ui.heading("Ask James");
-        ui.label("Start with a question or choose a prompt to edit.");
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            for (label, prompt) in EXAMPLES {
-                if ui
-                    .add_enabled(app.draft.is_empty(), egui::Button::new(label))
-                    .on_hover_text(prompt)
-                    .on_disabled_hover_text("Your draft is already in the message box.")
-                    .clicked()
-                {
-                    app.draft = prompt.to_owned();
-                    app.focus_composer = true;
-                }
-            }
-        });
+        if app.compact {
+            starters(app, ui);
+        } else {
+            ui.add_space(20.0);
+            egui::Frame::group(ui.style())
+                .inner_margin(egui::Margin::same(18))
+                .corner_radius(12)
+                .fill(ui.visuals().window_fill)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width().min(760.0));
+                    starters(app, ui);
+                });
+        }
         return;
     }
     let last_answer = app.messages.iter().rposition(|m| m.role == "assistant");
@@ -506,7 +559,9 @@ pub fn conversation(app: &mut JamesApp, ui: &mut egui::Ui) {
             Some(index) == last_answer && index + 1 == app.messages.len(),
         );
     }
-    if app.thinking || app.streaming.is_some() {
+    if app.asking == Some(Ask::Test) {
+        ui.small("Testing the connection. View the greeting in Settings.");
+    } else if app.thinking || app.streaming.is_some() {
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.label(RichText::new("James").strong().color(theme::accent(ui)));

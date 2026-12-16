@@ -257,26 +257,63 @@ pub struct ModelList {
 /// with something other than a model list is skipped, so an unrelated web
 /// server on a default port is never mistaken for a model server.
 pub fn find_servers(candidates: &[(LocalProvider, u16)]) -> Vec<FoundServer> {
-    let probes: Vec<_> = candidates
-        .iter()
-        .map(|&(provider, port)| {
-            std::thread::spawn(move || {
-                let list = LocalClient::for_provider(provider, port)
-                    .and_then(|client| client.list())
-                    .ok()?;
-                Some(FoundServer {
-                    provider,
-                    port,
-                    models: list.models,
-                    remote: list.remote,
-                })
-            })
-        })
-        .collect();
-    probes
+    inspect_servers(candidates, |_| {})
         .into_iter()
-        .filter_map(|probe| probe.join().ok().flatten())
+        .filter_map(Result::ok)
         .collect()
+}
+
+/// A failed discovery attempt. Do not surface arbitrary HTTP response bodies
+/// from unrelated services that happen to listen on a default port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DiscoveryError {
+    pub provider: LocalProvider,
+    pub port: u16,
+    pub problem: Problem,
+}
+
+/// Return one outcome per endpoint in input order. Workers are scoped to the
+/// scan, and every connected socket is exposed to the caller's Stop control.
+/// The desktop supplies three defaults or one user-selected local port.
+pub fn inspect_servers(
+    candidates: &[(LocalProvider, u16)],
+    on_connect: impl Fn(AbortHandle) + Sync,
+) -> Vec<Result<FoundServer, DiscoveryError>> {
+    let mut results = Vec::with_capacity(candidates.len());
+    for batch in candidates.chunks(4) {
+        std::thread::scope(|scope| {
+            let jobs: Vec<_> = batch
+                .iter()
+                .map(|&(provider, port)| {
+                    let notify = &on_connect;
+                    let job = scope.spawn(move || {
+                        LocalClient::for_provider(provider, port)
+                            .and_then(|client| client.list_with(notify))
+                            .map(|list| FoundServer {
+                                provider,
+                                port,
+                                models: list.models,
+                                remote: list.remote,
+                            })
+                            .map_err(|error| error.problem())
+                    });
+                    (provider, port, job)
+                })
+                .collect();
+            for (provider, port, job) in jobs {
+                results.push(
+                    job.join()
+                        .unwrap_or(Err(Problem::Other))
+                        .map_err(|problem| DiscoveryError {
+                            provider,
+                            port,
+                            problem,
+                        }),
+                );
+            }
+        });
+    }
+    results
 }
 
 /// The model to select when the user has not picked one: the first that does
@@ -285,6 +322,7 @@ pub fn find_servers(candidates: &[(LocalProvider, u16)]) -> Vec<FoundServer> {
 /// `remote` (one the server says runs elsewhere) is never chosen: sending a
 /// conversation off this computer must be the user's own decision.
 pub fn preferred_chat_model<'a>(models: &'a [String], remote: &[String]) -> Option<&'a String> {
+    let remote: std::collections::HashSet<_> = remote.iter().collect();
     let local = || models.iter().filter(|id| !remote.contains(id));
     local()
         .find(|id| !id.to_ascii_lowercase().contains("embed"))
@@ -337,6 +375,10 @@ impl LocalClient {
 
     /// The model list, with models the server says run elsewhere marked.
     pub fn list(&self) -> Result<ModelList, ApiError> {
+        self.list_with(|_| {})
+    }
+
+    fn list_with(&self, notify: impl FnOnce(AbortHandle)) -> Result<ModelList, ApiError> {
         let ollama = self.provider == LocalProvider::Ollama;
         let path = if ollama { "/api/tags" } else { "/v1/models" };
         let response = self
@@ -349,6 +391,7 @@ impl LocalClient {
                 MAX_REPLY_BYTES,
             )?
             .get(path)
+            .on_connect(notify)
             .header("Accept", "application/json")
             .send()
             .map_err(map_http_error)?;
@@ -858,7 +901,7 @@ fn server_error_detail(body: &str) -> Option<String> {
 }
 
 fn validate_request(model: &str, messages: &[ChatMessage]) -> Result<(), ApiError> {
-    if model.trim().is_empty() || model.len() > 256 {
+    if !valid_model_id(model) {
         return Err(ApiError::InvalidConfig("Select a valid model ID".into()));
     }
     if messages.is_empty() || messages.len() > MAX_MESSAGES {
@@ -885,6 +928,18 @@ fn validate_request(model: &str, messages: &[ChatMessage]) -> Result<(), ApiErro
     Ok(())
 }
 
+// IDs go directly into the picker and back to the server. Never display a
+// disguised newline or trim one ID into another (possibly remote) model.
+/// Validate model IDs consistently for discovery, manual entry and chat.
+pub fn valid_model_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 256
+        && id.trim() == id
+        && !id.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+}
+
 pub fn parse_models(body: &str) -> Result<Vec<String>, ApiError> {
     let value: Value = serde_json::from_str(body)
         .map_err(|_| ApiError::Protocol("Malformed JSON in /v1/models".into()))?;
@@ -895,7 +950,7 @@ pub fn parse_models(body: &str) -> Result<Vec<String>, ApiError> {
     let mut models: Vec<String> = rows
         .iter()
         .filter_map(|item| item.get("id").and_then(Value::as_str))
-        .filter(|id| !id.is_empty() && id.len() <= 256)
+        .filter(|id| valid_model_id(id))
         .map(str::to_owned)
         .collect();
     models.sort();
@@ -914,12 +969,19 @@ pub fn parse_ollama_models(body: &str) -> Result<Vec<String>, ApiError> {
     let mut models: Vec<String> = rows
         .iter()
         .filter_map(|item| item.get("name").and_then(Value::as_str))
-        .filter(|id| !id.is_empty() && id.len() <= 256)
+        .filter(|id| valid_model_id(id))
         .map(str::to_owned)
         .collect();
     models.sort();
     models.dedup();
     Ok(models)
+}
+
+/// A tag that Ollama uses to signal remote inference. This is a warning
+/// signal, never proof that any other model stays on this computer.
+pub fn ollama_cloud_tag(name: &str) -> bool {
+    let tag = name.rsplit(':').next().unwrap_or(name).to_ascii_lowercase();
+    tag == "cloud" || tag.ends_with("-cloud")
 }
 
 /// The Ollama models that run on another computer: entries with a
@@ -935,13 +997,15 @@ pub fn parse_ollama_remote(body: &str) -> Vec<String> {
         .into_iter()
         .flatten()
         .filter_map(|item| {
-            let name = item.get("name").and_then(Value::as_str)?;
+            let name = item
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|id| valid_model_id(id))?;
             let host = item
                 .get("remote_host")
                 .and_then(Value::as_str)
                 .is_some_and(|host| !host.trim().is_empty());
-            let tag = name.rsplit(':').next().unwrap_or(name);
-            (host || tag == "cloud" || tag.ends_with("-cloud")).then(|| name.to_owned())
+            (host || ollama_cloud_tag(name)).then(|| name.to_owned())
         })
         .collect();
     remote.sort();
@@ -1645,6 +1709,54 @@ mod tests {
             )
             .into_bytes(),
         )]
+    }
+
+    #[test]
+    fn discovery_keeps_errors_in_order_without_exposing_the_response_body() {
+        let closed = closed_port();
+        let (empty, worker) = serve(reply(r#"{"data":[]}"#));
+        let (wrong, other) = serve(reply(r#"{"status":"unrelated private service"}"#));
+        let outcomes = inspect_servers(
+            &[
+                (LocalProvider::Ollama, closed),
+                (LocalProvider::LlamaCpp, empty),
+                (LocalProvider::LmStudio, wrong),
+            ],
+            |_| {},
+        );
+        worker.join().unwrap();
+        other.join().unwrap();
+        assert_eq!(outcomes.len(), 3);
+        assert_eq!(
+            outcomes[0],
+            Err(DiscoveryError {
+                provider: LocalProvider::Ollama,
+                port: closed,
+                problem: Problem::NotRunning,
+            })
+        );
+        assert!(outcomes[1].as_ref().unwrap().models.is_empty());
+        assert_eq!(outcomes[2].as_ref().unwrap_err().port, wrong);
+        assert!(!format!("{outcomes:?}").contains("private service"));
+    }
+
+    #[test]
+    fn invalid_or_disguised_ids_are_never_offered_or_sent() {
+        let body = r#"{"models":[{"name":" a "},{"name":"a\ncamouflage"},{"name":"local\u202eabc"},{"name":"x:CLOUD"},{"name":"y:4B-Cloud"}]}"#;
+        let models = parse_ollama_models(body).unwrap();
+        assert_eq!(models, ["x:CLOUD", "y:4B-Cloud"]);
+        assert_eq!(
+            preferred_chat_model(&models, &parse_ollama_remote(body)),
+            None
+        );
+        assert!(
+            parse_models(r#"{"data":[{"id":" a "},{"id":"hi\tthere"}]}"#)
+                .unwrap()
+                .is_empty()
+        );
+        for id in [" a ", "name\n", "\u{2066}alias", &"é".repeat(129)] {
+            assert!(validate_request(id, &[ChatMessage::new("user", "test")]).is_err());
+        }
     }
 
     #[test]

@@ -12,6 +12,35 @@ Since then the desktop, streamed inference adapters for LM Studio, Ollama, llama
 
 **0.4.0 note (2026-10-12).** The shipped desktop uses eframe/egui with AccessKit, plain threads and channels rather than Tokio, a JSON session file written atomically with owner-only permissions rather than SQLite, and a synced JSON intent record as its one-action gate. Those are deliberate simplifications for a single-user, one-action-at-a-time desktop; the Tokio supervisor and SQLite journal below are still the plan if James grows multi-step tools. See [END_USER_READINESS.md](END_USER_READINESS.md) for what is verified.
 
+## Desktop connection and session lifecycle (unreleased)
+
+`startup::Desktop` acquires a per-profile lock before opening the session,
+reading the action record or starting application services. It retains the
+handle until after the application drops. An empty sibling file stays stable
+when the session is atomically replaced or the user clears data. Unix uses
+nonblocking advisory `flock` and Windows opens the file without sharing.
+Contention offers a retry without reading or saving stale state. Older
+versions and programs that ignore this protocol can still modify the folder.
+
+`connection.rs` owns the editor, discovery results, model information and
+greeting shared by setup and Settings. Editing is provisional. A scan of
+the three fixed loopback endpoints or one custom port returns one ordered
+outcome per candidate. Only an unconfigured client may automatically
+choose a model. The picker excludes known remote models from that choice.
+Server metadata can be missing or inaccurate, so this is a warning system,
+not a guarantee of local inference.
+
+- The provider, port and model ID identify a selection. Changing it clears
+  verification and pending proposals. One bounded capability probe runs at
+  a time. On completion, stale results are discarded and only the latest
+  selection is checked.
+- The greeting has a dedicated two-message request. It bypasses chat
+  assembly, document and screenshot selection, history and request evidence.
+- A worker registers each connected socket with Stop. The worker queue holds
+  at most 64 events and the UI handles at most 128 per frame before requesting
+  a repaint. Closing drops the receiver before joining native helpers to
+  release blocked senders. Server-side cancellation remains provider-specific.
+
 ## ADR 001: Rust application and Rust-rendered desktop
 
 Proposed decision: use eframe/egui for the Phase 2 desktop. The UI submits typed commands and renders events; it owns no execution permissions. Eframe supports native application startup, graphics backends, and AccessKit integration. Native OS widgets and complete accessibility are separate claims requiring platform testing. [Official eframe documentation](https://docs.rs/eframe/latest/eframe/).

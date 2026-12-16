@@ -127,7 +127,7 @@ static RESERVED: Mutex<Vec<Socket>> = Mutex::new(Vec::new());
 /// A loopback port with nothing listening, for the whole test run. Binding
 /// a port and closing it isn't enough: Windows readily hands a just-closed
 /// port to the next bind, so another test's fake server can land on it.
-fn closed_port() -> u16 {
+pub(super) fn closed_port() -> u16 {
     let socket = Socket::new(Domain::IPV4, Type::STREAM, None).unwrap();
     socket
         .bind(&SocketAddr::from(([127, 0, 0, 1], 0)).into())
@@ -320,7 +320,7 @@ fn setup_finds_a_model_says_hello_and_keeps_the_test_out_of_history() {
 fn setup_explains_the_test_and_does_not_reuse_an_earlier_pass() {
     let mut app = james_on(closed_port(), Some("gemma3:4b"), SetupStep::Connect);
     app.setup.test_passed = true;
-    app.remote_models.push("gemma3:4b".to_owned());
+    app.connection.reported_remote = true;
     let mut h = harness(app);
 
     h.get_by_label("Next: say hello").click();
@@ -374,6 +374,10 @@ fn setup_test_sends_only_the_builtin_text_even_with_a_retained_screen() {
     assert_eq!(messages[1]["content"], TEST_QUESTION);
     assert!(messages.iter().all(|m| m["images"].is_null()));
     assert_eq!(h.state().draft, "private draft fixture");
+    assert!(
+        h.state().attach_screen,
+        "setup must not consume the current selection"
+    );
 }
 
 #[test]
@@ -1116,6 +1120,8 @@ fn every_character_the_interface_uses_can_be_drawn() {
         include_str!("../floating.rs"),
         include_str!("../octopus.rs"),
         include_str!("../setup.rs"),
+        include_str!("../connection.rs"),
+        include_str!("../startup.rs"),
         include_str!("../pages.rs"),
         include_str!("../lab_view.rs"),
         include_str!("../markdown.rs"),
@@ -2472,8 +2478,9 @@ fn oversized_fixed_context_is_refused_without_consuming_the_draft_or_document() 
         ndjson(&["must not be called"], Duration::ZERO)
     });
     let mut h = harness(james_on(port, Some("gemma3:4b"), SetupStep::Done));
-    h.state_mut().model_info = Some((
-        "gemma3:4b".into(),
+    let target = h.state().target().unwrap();
+    h.state_mut().connection.facts = Some((
+        target,
         ModelInfo {
             context_tokens: Some(4096),
             ..ModelInfo::default()
@@ -3061,4 +3068,454 @@ fn the_team_page_runs_a_task_and_writes_only_after_approval() {
     assert!(snap.verified.is_ok());
     let journal = std::fs::read_to_string(&snap.journal).unwrap();
     assert!(journal.contains("\"kind\":\"approval.decided\""));
+}
+
+fn manual_connection(provider: LocalProvider, port: u16) -> Harness<'static, JamesApp> {
+    let mut h = harness(james_on(closed_port(), None, SetupStep::Connect));
+    h.get_by_label("Use a different port").click();
+    frames(&mut h, 2);
+    h.get_by_label("Choose model app").click();
+    frames(&mut h, 2);
+    h.get_by_label(provider.label()).click();
+    frames(&mut h, 2);
+    let input = egui::accesskit::Role::TextInput;
+    h.get_by_role_and_label(input, "Port on this computer")
+        .focus();
+    frames(&mut h, 2);
+    assert!(
+        h.get_by_role_and_label(input, "Port on this computer")
+            .is_focused()
+    );
+    h.press_key_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    frames(&mut h, 1);
+    h.press_key(egui::Key::Backspace);
+    frames(&mut h, 2);
+    h.get_by_role_and_label(input, "Port on this computer")
+        .type_text(port.to_string());
+    frames(&mut h, 2);
+    assert_eq!(
+        h.get_by_role_and_label(input, "Port on this computer")
+            .value(),
+        Some(port.to_string())
+    );
+    assert!(!h.get_by_label("Discover models").is_disabled());
+    h.get_by_label("Discover models").click();
+    h
+}
+
+#[test]
+fn manual_setup_finds_a_model_and_chooses_private_chat_before_first_send() {
+    let port = ollama(|_| ndjson(&["Hello."], Duration::ZERO));
+    let mut h = manual_connection(LocalProvider::Ollama, port);
+    wait_until(&mut h, "custom discovery", |app| app.info_now().is_some());
+    assert_eq!(h.state().model, "gemma3:4b");
+    h.get_by_label("Next: say hello").click();
+    frames(&mut h, 2);
+    h.get_by_label("Send a test message").click();
+    wait_until(&mut h, "the greeting", |app| app.setup.test_passed);
+    h.get_by_label("Next: screen and safety").click();
+    frames(&mut h, 2);
+    h.get_by_label("Keep my conversations on this computer")
+        .click();
+    frames(&mut h, 2);
+    h.get_by_label("Finish setup").click();
+    frames(&mut h, 2);
+    type_message(&mut h, "Please keep this in memory");
+    h.get_by_label("Send").click();
+    wait_until(&mut h, "the private reply", |app| app.messages.len() == 2);
+    let path = h.state().session.clone();
+    drop(h);
+    let app = JamesApp::new(path);
+    assert_eq!(app.model, "gemma3:4b");
+    assert!(app.setup_done() && app.setup.test_passed);
+    assert!(!app.keep_history);
+    assert!(app.messages.is_empty());
+}
+
+#[test]
+fn same_id_on_a_different_server_does_not_inherit_capabilities_or_verification() {
+    let old = ollama(|_| ndjson(&["Old."], Duration::ZERO));
+    let new = fake_server(|request, _| {
+        if request.starts_with("GET /api/tags") {
+            json(r#"{"models":[{"name":"gemma3:4b","remote_host":"elsewhere"}]}"#)
+        } else if request.starts_with("POST /api/show") {
+            json(r#"{"capabilities":["completion"]}"#)
+        } else {
+            json(r#"{"models":[]}"#)
+        }
+    });
+    let mut h = harness(james_on(old, Some("gemma3:4b"), SetupStep::Connect));
+    wait_until(&mut h, "original model", |app| app.vision() == Support::Yes);
+    h.state_mut().setup.test_passed = true;
+    h.state_mut().setup_reply = Some(Ok("Previous server".into()));
+    h.state_mut().scan(vec![
+        (LocalProvider::Ollama, new),
+        (LocalProvider::Ollama, old),
+    ]);
+    wait_until(&mut h, "both results", |app| !app.busy());
+    assert_eq!(
+        h.state().port,
+        old.to_string(),
+        "a rescan must not switch servers"
+    );
+    h.get_by_label(&format!("Ollama · {new}")).click();
+    frames(&mut h, 2);
+    assert!(h.state().model.is_empty(), "cloud choice must be explicit");
+    assert!(h.state().setup_reply.is_none() && !h.state().setup.test_passed);
+    h.get_by_label("Choose chat model").click();
+    frames(&mut h, 2);
+    h.get_by_label("gemma3:4b (runs elsewhere)").click();
+    wait_until(&mut h, "remote model", |app| app.vision() == Support::No);
+    assert!(h.state().runs_elsewhere());
+    let path = h.state().session.clone();
+    drop(h);
+    let app = JamesApp::new(path);
+    assert!(
+        app.runs_elsewhere(),
+        "warning must precede background probe"
+    );
+    assert!(!app.setup.test_passed);
+}
+
+#[test]
+fn cancel_closes_every_stalled_discovery_socket_and_leaves_selection_alone() {
+    let connections = Arc::new(AtomicUsize::new(0));
+    let sockets: Vec<_> = [
+        LocalProvider::Ollama,
+        LocalProvider::LmStudio,
+        LocalProvider::LlamaCpp,
+    ]
+    .into_iter()
+    .map(|provider| {
+        let count = connections.clone();
+        (
+            provider,
+            fake_server(move |_, _| {
+                count.fetch_add(1, Ordering::SeqCst);
+                vec![(Duration::from_secs(15), vec![])]
+            }),
+        )
+    })
+    .collect();
+    let mut h = harness(james_on(
+        closed_port(),
+        Some("previous"),
+        SetupStep::Connect,
+    ));
+    let previous = h.state().target();
+    h.state_mut().scan(sockets);
+    wait_until(&mut h, "three connections", |_| {
+        connections.load(Ordering::SeqCst) == 3
+    });
+    let start = Instant::now();
+    h.get_by_label("Stop").click();
+    wait_until(&mut h, "discovery cancellation", |app| !app.busy());
+    assert!(start.elapsed() < Duration::from_secs(3));
+    assert_eq!(h.state().target(), previous);
+    assert!(h.state().status.starts_with("Stopped"));
+}
+
+#[test]
+fn late_discovery_and_capability_results_cannot_change_the_new_target() {
+    let mut app = james(Some("repeat"));
+    let requested = app.target();
+    app.connection.facts = Some((
+        requested.clone().unwrap(),
+        ModelInfo {
+            vision: Support::Yes,
+            remote_host: Some("other".into()),
+            ..Default::default()
+        },
+    ));
+    app.port = closed_port().to_string();
+    assert!(app.info_now().is_none());
+    assert!(!app.runs_elsewhere());
+    let port = app.port.clone();
+    app.apply_scan(connection::Scan {
+        requested,
+        outcomes: vec![Ok(FoundServer {
+            provider: LocalProvider::Ollama,
+            port: 1234,
+            models: vec!["wrong".into()],
+            remote: vec![],
+        })],
+    });
+    assert_eq!(app.port, port);
+    assert_eq!(app.model, "repeat");
+}
+
+#[test]
+fn failed_preservation_cannot_be_bypassed_by_dismissing_the_notice() {
+    let dir = session::scratch_dir("preserve-original");
+    let path = dir.join("session.json");
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::write(path.join("original"), b"preserve me").unwrap();
+    let mut h = harness(JamesApp::new(path.clone()));
+    h.get_by_label("Dismiss this notice").click();
+    frames(&mut h, 2);
+    assert!(h.state().session_notice.is_none());
+    // Simulate a repair before exit. Saving still requires a clean reopen.
+    std::fs::rename(&path, dir.join("old-folder")).unwrap();
+    std::fs::write(&path, b"original").unwrap();
+    assert!(!h.state_mut().save_session());
+    assert_eq!(std::fs::read(&path).unwrap(), b"original");
+    assert!(h.state().save_error.is_some());
+    drop(h);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn very_fragmented_replies_yield_frames_and_remain_in_order() {
+    let port = ollama(|_| ndjson(&["x"; 2048], Duration::ZERO));
+    let mut h = harness(james_on(port, Some("gemma3:4b"), SetupStep::Done));
+    h.state_mut().draft = "Count".into();
+    assert!(h.state_mut().send(Ask::Chat));
+    wait_until(&mut h, "first burst", |app| app.streaming.is_some());
+    assert!(h.state().busy());
+    wait_until(&mut h, "all deltas", |app| !app.busy());
+    assert_eq!(h.state().messages[1].content, "x".repeat(2048));
+}
+
+#[test]
+fn welcome_offers_each_path_at_the_minimum_window_size() {
+    let h = harness_sized(james(None), egui::vec2(760.0, 560.0), 1.0);
+    for name in ["Get started", "Find a running model"] {
+        let rect = h.get_by_label(name).bounding_box().unwrap();
+        assert!(rect.x1 <= 760.0 && rect.y1 <= 560.0, "{name}: {rect:?}");
+    }
+}
+
+/// Explicit opt-in only. The server must expose just the requested model.
+/// No profile, question, file, screen or environment data from a real user.
+#[test]
+#[ignore = "requires an isolated llama-server and explicit test model"]
+fn live_llama_setup_chat_and_restart() {
+    let port = numeric_port(&std::env::var("JAMES_TEST_LLAMA_PORT").unwrap()).unwrap();
+    let expected = std::env::var("JAMES_TEST_LLAMA_MODEL").unwrap();
+    let provider = LocalProvider::LlamaCpp;
+    let list = LocalClient::for_provider(provider, port)
+        .unwrap()
+        .list()
+        .unwrap();
+    assert_eq!(list.models, std::slice::from_ref(&expected));
+    assert!(list.remote.is_empty());
+    let mut h = manual_connection(provider, port);
+    wait_until(&mut h, "llama.cpp discovery", |app| {
+        app.info_now().is_some()
+    });
+    assert_eq!(h.state().model, expected);
+    assert!(!h.state().runs_elsewhere());
+    h.get_by_label("Next: say hello").click();
+    frames(&mut h, 2);
+    h.get_by_label("Send a test message").click();
+    wait_until(&mut h, "greeting", |app| app.setup_reply.is_some());
+    assert!(h.state().setup.test_passed);
+    assert!(h.state().messages.is_empty());
+    h.get_by_label("Next: screen and safety").click();
+    frames(&mut h, 2);
+    h.get_by_label("Finish setup").click();
+    frames(&mut h, 2);
+    type_message(
+        &mut h,
+        "Give one example of a musical instrument in a short sentence.",
+    );
+    h.get_by_label("Send").click();
+    wait_until(&mut h, "first conversation", |app| {
+        !app.busy() && app.messages.len() == 2
+    });
+    assert_eq!(h.state().receipt.as_ref().unwrap().state, "complete");
+    let messages = h.state().messages.clone();
+    assert!(!messages[1].content.trim().is_empty());
+    let path = h.state().session.clone();
+    drop(h);
+    let reopened = JamesApp::new(path.clone());
+    assert!(reopened.setup_done() && reopened.setup.test_passed);
+    assert_eq!(reopened.messages, messages);
+    assert_eq!(reopened.provider, provider);
+    assert_eq!(reopened.model, expected);
+    let mut h = harness(reopened);
+    type_message(
+        &mut h,
+        "List the integers from one to a hundred in order, one per line.",
+    );
+    h.get_by_label("Send").click();
+    let start = Instant::now();
+    loop {
+        h.step();
+        if h.state().streaming.is_some() {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(30),
+            "No live stream to stop"
+        );
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    h.press_key(egui::Key::Escape);
+    wait_until(&mut h, "live cancellation", |app| !app.busy());
+    assert_eq!(h.state().receipt.as_ref().unwrap().state, "incomplete");
+    assert!(
+        h.state()
+            .messages
+            .last()
+            .unwrap()
+            .content
+            .ends_with("[Stopped by you before the reply finished.]")
+    );
+    drop(h);
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn disconnected_chat_opens_settings_and_keeps_the_draft() {
+    let mut app = james_on(closed_port(), None, SetupStep::Done);
+    app.draft = "My private draft".to_owned();
+    let mut h = harness(app);
+    for label in ["No model connected", "Connect a model"] {
+        h.get_by_label(label).click();
+        frames(&mut h, 2);
+        assert_eq!(h.state().page, Page::Settings);
+        assert_eq!(h.state().draft, "My private draft");
+        h.get_by_label("Conversation").click();
+        frames(&mut h, 2);
+    }
+}
+
+#[test]
+fn everyday_starters_are_editable_and_never_send_or_replace_a_draft() {
+    let mut h = harness(james(Some("local")));
+    h.get_by_label("Summarize notes").click();
+    frames(&mut h, 2);
+    assert!(h.state().draft.starts_with("Turn these notes"));
+    assert!(h.get_by_label("Message to James").is_focused());
+    assert!(h.get_by_label("Draft a reply").is_disabled());
+    assert!(!h.state().busy());
+    assert!(h.state().messages.is_empty());
+}
+
+#[test]
+fn small_sidebar_keeps_shortcuts_below_status() {
+    let h = harness_sized(james(Some("local")), egui::vec2(760.0, 560.0), 1.0);
+    let voice = h.get_by_label("VOICE").bounding_box().unwrap();
+    let keys = h.get_by_label("Shortcuts (F1)").bounding_box().unwrap();
+    assert!(keys.y0 > voice.y1 && keys.y1 <= 560.0);
+}
+
+#[test]
+fn settings_can_verify_a_new_connection_without_replacing_request_evidence() {
+    let port = ollama(|body| {
+        if body.contains("conversation question") {
+            ndjson(&["Real answer."], Duration::ZERO)
+        } else {
+            assert!(!body.contains("private draft"));
+            ndjson(&["Greeting only."], Duration::ZERO)
+        }
+    });
+    let mut h = harness(james_on(port, Some("gemma3:4b"), SetupStep::Done));
+    type_message(&mut h, "conversation question");
+    h.get_by_label("Send").click();
+    wait_until(&mut h, "answer", |app| {
+        app.messages.len() == 2 && !app.connection.probing()
+    });
+    let messages = h.state().messages.clone();
+    let evidence = h.state().receipt.as_ref().unwrap().export();
+    type_message(&mut h, "private draft");
+    h.get_by_label("Settings").click();
+    frames(&mut h, 2);
+    h.get_by_label("Test this connection").click();
+    frames(&mut h, 5);
+    h.get_by_label("Send a test message").click();
+    wait_until(&mut h, "settings verification", |app| {
+        app.setup_reply.is_some()
+    });
+    assert_eq!(h.state().setup_reply, Some(Ok("Greeting only.".to_owned())));
+    assert_eq!(h.state().draft, "private draft");
+    assert_eq!(messages, h.state().messages);
+    assert_eq!(evidence, h.state().receipt.as_ref().unwrap().export());
+    assert!(h.state().setup_done());
+    assert!(
+        !std::fs::read_to_string(&h.state().session)
+            .unwrap()
+            .contains("Greeting only.")
+    );
+}
+
+#[test]
+fn changing_models_quickly_skips_superseded_capability_requests() {
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = requests.clone();
+    let port = fake_server(move |request, body| {
+        if request.starts_with("POST /api/show") {
+            let value: serde_json::Value = serde_json::from_str(body).unwrap();
+            seen.lock()
+                .unwrap()
+                .push(value["model"].as_str().unwrap().to_owned());
+            return json(if body.contains("first") {
+                r#"{"capabilities":["completion","vision"],"remote_host":"other"}"#
+            } else {
+                r#"{"capabilities":["completion"]}"#
+            });
+        }
+        json(r#"{"models":[]}"#)
+    });
+    let mut app = james_on(port, Some("first"), SetupStep::Connect);
+    // No frames have run yet, so the first result is still pending.
+    for model in ["middle", "latest"] {
+        app.model = model.into();
+        app.model_changed();
+    }
+    let mut h = harness(app);
+    wait_until(&mut h, "latest probe", |app| app.info_now().is_some());
+    assert_eq!(h.state().vision(), Support::No);
+    assert!(!h.state().runs_elsewhere());
+    assert_eq!(*requests.lock().unwrap(), ["first", "latest"]);
+}
+
+#[test]
+fn setup_distinguishes_unreachable_empty_and_remote_only_servers() {
+    let mut app = james_on(closed_port(), None, SetupStep::Connect);
+    app.apply_scan(connection::Scan {
+        requested: None,
+        outcomes: vec![
+            Err(james_models::DiscoveryError {
+                provider: LocalProvider::LmStudio,
+                port: 1234,
+                problem: Problem::NotRunning,
+            }),
+            Ok(FoundServer {
+                provider: LocalProvider::Ollama,
+                port: 11434,
+                models: Vec::new(),
+                remote: Vec::new(),
+            }),
+        ],
+    });
+    let mut h = harness(app);
+    assert!(
+        h.query_by_label_contains("No answer. Start the server")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("No models yet. Download one")
+            .is_some()
+    );
+    assert!(h.get_by_label("Next: say hello").is_disabled());
+    let remote = vec!["example:cloud".to_owned()];
+    h.state_mut().apply_scan(connection::Scan {
+        requested: None,
+        outcomes: vec![Ok(FoundServer {
+            provider: LocalProvider::Ollama,
+            port: closed_port(),
+            models: remote.clone(),
+            remote,
+        })],
+    });
+    frames(&mut h, 3);
+    assert!(
+        h.query_by_label_contains("All models run elsewhere")
+            .is_some()
+    );
+    assert!(h.state().target().is_none());
+    assert!(h.get_by_label("Next: say hello").is_disabled());
+    assert!(!h.state().busy());
 }

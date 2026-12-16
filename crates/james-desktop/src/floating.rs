@@ -55,6 +55,10 @@ impl Default for Floating {
 }
 
 impl Floating {
+    pub fn welcome(&mut self, ui: &mut egui::Ui, reduce_motion: bool) {
+        self.octopus.portrait(ui, Mood::Rest, reduce_motion);
+    }
+
     pub fn restore(remember: bool, reminders: Vec<SavedReminder>) -> Self {
         let reminders = if remember {
             session::bounded_reminders(reminders)

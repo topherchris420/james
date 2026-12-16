@@ -1739,6 +1739,7 @@ dependencies = [
  "james-models",
  "james-platform",
  "pdf-extract",
+ "rustix 1.1.5",
  "serde",
  "serde_json",
  "socket2",
