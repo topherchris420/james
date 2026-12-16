@@ -15,11 +15,11 @@ Chat, talk, explore your screen, and work with documents — with context you ca
 
 Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No James account required
 
-<a href="https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/marketing/james-film.jpg" /><img src="docs/assets/marketing/james-film.webp" alt="Can you see a sound? James compares two patterns in vibrating sand. Watch the film with sound." width="896" /></picture></a>
+<a href="https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/marketing/james-live.jpg" /><img src="docs/assets/marketing/james-live.webp" alt="James × Freefall. Watch with sound as James reads a selected button and follows its change from Match levels to Run comparison." width="896" /></picture></a>
 
-**Can you see a sound?** · [▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) · [Download MP4](https://github.com/topherchris420/james/raw/refs/heads/main/docs/assets/marketing/james-film.mp4) · 33 seconds · 1080p
+**Can you see a sound?** · **[▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4) · [Visual transcript](docs/assets/marketing/README.md#can-you-see-a-sound) · 48.5 seconds · 1080p
 
-<sub>Did a higher note change the pattern in the sand? James spots another variable in the lab notes. The film uses illustrative patterns and a scripted example in the James desktop interface. <a href="docs/assets/marketing/README.md#can-you-see-a-sound">Read the visual transcript</a>.</sub>
+<sub>The silent preview shows James reading a button as its label changes. The full film opens with illustrated sand patterns and a scripted chat, then shows the <a href="docs/FREEFALL.md#live-guide">Freefall live guide</a> running in the development build.</sub>
 
 **Try the film’s experiment in the [development build](#under-the-hood).** Choose **Try without a model** on the welcome screen. Read the two observations and design a third trial. After setup, **Load sample question** lets you compare your own model’s reasoning with the film. [See the walkthrough](docs/GETTING_STARTED.md#try-the-plate-experiment). This feature is unreleased.
 

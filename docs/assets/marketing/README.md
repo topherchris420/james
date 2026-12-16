@@ -55,7 +55,7 @@ At publication, the two WebP assets total approximately 205 KiB, compared with a
 
 ## Can you see a sound?
 
-[▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) · 32.5 seconds · 1080p · Original instrumental score, no dialogue
+**James × Freefall** · [Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4) · [Download MP4](https://github.com/topherchris420/james/raw/9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4) · 48.5 seconds · 1080p · Stereo instrumental score, no dialogue
 
 | Time | What happens |
 | --- | --- |
@@ -66,13 +66,33 @@ At publication, the two WebP assets total approximately 205 KiB, compared with a
 | 0:15 | With `plate-notes.txt` attached, a user asks James, “Did a higher note change the pattern?” |
 | 0:17 | James replies, “You changed both pitch and volume [S1:L1-L2]. Try the higher note again at the original volume.” |
 | 0:21 | The request evidence view shows both lines of the attached notes. |
-| 0:23 | “What would you try next?” A wave of gold particles turns violet and gathers into the shape of the James octopus. |
-| 0:28 | The lavender octopus waves and winks. The closing title presents James, the open-source local research companion from Vers3Dynamics, in developer preview. |
+| 0:23 | Gold and teal waves cross beneath “Live guide · James × Freefall.” |
+| 0:25 | A simulated experiment shows 220 Hz at 60 dB and 440 Hz at 75 dB. In James, the question is “What does this button say?” The local model describes the experiment instead of reading the button. |
+| 0:27 | The pointer draws a box around the button in the live guide preview. |
+| 0:29 | The selected area fills the preview. James reads “Match levels.” |
+| 0:32 | The operator clicks the button in the simulation. Both levels now read 60 dB. The button changes to “Run comparison.” |
+| 0:34 | James reads “Run comparison” in the same area without another question. |
+| 0:36 | Two waves show the same amplitude with different spacing. “Same level. Different pitch.” |
+| 0:39 | “What would you try next?” A wave of gold particles turns violet and gathers into the shape of the James octopus. |
+| 0:44 | The lavender octopus waves and winks. The closing title presents James, the open-source local research companion from Vers3Dynamics, in developer preview. |
 
 ### How the film was made
 
-The desktop sequence uses a scripted conversation captured through the James test harness. The standing wave patterns illustrate the question. They do not represent measurements at either frequency. The instrument is a fictional 3D model created for this film. The closing animation uses the project’s [Blender sculpture](../../../scripts/render-companion.py).
+The sand patterns are illustrations. The first chat uses a scripted response in the James test harness. The [live guide](../../FREEFALL.md#live-guide) sequence uses a recording of the native Linux development build on a virtual display. A local SmolVLM-500M-Instruct model (Q8_0, llama.cpp) produced the replies shown, including the initial miss. The two-tone simulation is a test window. A test driver supplied the operator’s drag and click. James only read the selected area. The edit adds a visible pointer, crops the recording and shortens waits.
 
-The original 4K animation was rendered at 24 frames per second. The [silent loop](james-film.webp) shows the entire film at 896 × 504 and 12 frames per second. Browsers that honor the reduced motion setting can show the [still poster](james-film.jpg) instead. [Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) opens the 1080p H.264 version with a stereo AAC score in the browser’s own video player.
+[Freefall at 9f629e4](https://github.com/walidboulanouar/freefall/tree/9f629e494186bab87a19731037c3d03981a15d91) captured the simulation through MSS. The recording harness supplied a Python session directly to the MCP server because the test environment blocked the usual Unix control socket. This example illustrates one run. Timing and model accuracy can vary.
 
-GitHub serves repository videos as file downloads (`application/octet-stream`), and its file view shows no player, so the README links to a copy on the jsDelivr CDN, which serves the same file as `video/mp4`. The link is pinned to commit `48f19f8`, the last commit to change [james-film.mp4](james-film.mp4); its SHA-256 is `047014f2a4dd92b71912f0efedc26eb580d6f5cbafeccbd9a38a34dec3a05015`. If the film is re-encoded, update the commit in both READMEs.
+The README’s [silent preview](james-live.webp) starts at the live guide and loops through the ending. The [poster](james-live.jpg) is for viewers who prefer reduced motion. The full film uses H.264 video at 24 fps and stereo AAC. The player link uses jsDelivr for the `video/mp4` content type. The download points to the same Git revision.
+
+- Media commit `9e00b7ee1796940b8ce371169449f3b77501d51f`
+- MP4 SHA-256 `164f3d1f020267f6a7f5db274cbf5fd3faeadfed68b4fd46f98dd78de7b7217e`
+
+### Original film
+
+[▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) · 32.5 seconds · 1080p · Original instrumental score, no dialogue
+
+The original cut goes directly from the evidence view to “What would you try next?” at 0:23. The octopus appears at 0:28.
+
+The instrument is a fictional 3D model made for this film. The closing animation uses the project’s [Blender sculpture](../../../scripts/render-companion.py). The original 4K animation was rendered at 24 frames per second. The [original silent loop](james-film.webp) and [original poster](james-film.jpg) remain available.
+
+Original MP4 SHA-256 `047014f2a4dd92b71912f0efedc26eb580d6f5cbafeccbd9a38a34dec3a05015`.
