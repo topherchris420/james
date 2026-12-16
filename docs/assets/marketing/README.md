@@ -55,7 +55,7 @@ At publication, the two WebP assets total approximately 205 KiB, compared with a
 
 ## Can you see a sound?
 
-[Watch the film](james-film.mp4) · 32.5 seconds · 1080p · Original instrumental score, no dialogue
+[▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) · 32.5 seconds · 1080p · Original instrumental score, no dialogue
 
 | Time | What happens |
 | --- | --- |
@@ -73,4 +73,6 @@ At publication, the two WebP assets total approximately 205 KiB, compared with a
 
 The desktop sequence uses a scripted conversation captured through the James test harness. The standing wave patterns illustrate the question. They do not represent measurements at either frequency. The instrument is a fictional 3D model created for this film. The closing animation uses the project’s [Blender sculpture](../../../scripts/render-companion.py).
 
-The original 4K animation was rendered at 24 frames per second. The [silent loop](james-film.webp) shows the entire film at 896 × 504 and 12 frames per second. Browsers that honor the reduced motion setting can show the [still poster](james-film.jpg) instead. [Watch with sound](james-film.mp4) opens the 1080p H.264 version with a stereo AAC score.
+The original 4K animation was rendered at 24 frames per second. The [silent loop](james-film.webp) shows the entire film at 896 × 504 and 12 frames per second. Browsers that honor the reduced motion setting can show the [still poster](james-film.jpg) instead. [Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) opens the 1080p H.264 version with a stereo AAC score in the browser’s own video player.
+
+GitHub serves repository videos as file downloads (`application/octet-stream`), and its file view shows no player, so the README links to a copy on the jsDelivr CDN, which serves the same file as `video/mp4`. The link is pinned to commit `48f19f8`, the last commit to change [james-film.mp4](james-film.mp4); its SHA-256 is `047014f2a4dd92b71912f0efedc26eb580d6f5cbafeccbd9a38a34dec3a05015`. If the film is re-encoded, update the commit in both READMEs.
