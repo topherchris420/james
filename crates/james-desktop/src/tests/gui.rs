@@ -317,6 +317,66 @@ fn setup_finds_a_model_says_hello_and_keeps_the_test_out_of_history() {
 }
 
 #[test]
+fn setup_explains_the_test_and_does_not_reuse_an_earlier_pass() {
+    let mut app = james_on(closed_port(), Some("gemma3:4b"), SetupStep::Connect);
+    app.setup.test_passed = true;
+    app.remote_models.push("gemma3:4b".to_owned());
+    let mut h = harness(app);
+
+    h.get_by_label("Next: say hello").click();
+    frames(&mut h, 2);
+    assert!(!h.state().setup.test_passed);
+    assert!(h.query_by_label("Next: screen and safety").is_none());
+    assert!(
+        h.query_by_label_contains("It won't send your draft, chat history, files or screenshot")
+            .is_some()
+    );
+    assert!(
+        h.query_by_label_contains("The test will leave this computer")
+            .is_some()
+    );
+
+    h.get_by_label("Skip the test").click();
+    frames(&mut h, 2);
+    h.get_by_label("Finish setup").click();
+    frames(&mut h, 2);
+    assert_eq!(h.state().setup.step, SetupStep::Done);
+    assert!(
+        h.state()
+            .status
+            .contains("The connection test was skipped or did not succeed")
+    );
+}
+
+#[test]
+fn setup_test_sends_only_the_builtin_text_even_with_a_retained_screen() {
+    let received = Arc::new(Mutex::new(None));
+    let record = Arc::clone(&received);
+    let port = ollama(move |body| {
+        *record.lock().unwrap() = Some(body.to_owned());
+        ndjson(&["Hello."], Duration::ZERO)
+    });
+    let mut h = harness(james_on(port, Some("qwen2.5:0.5b"), SetupStep::Test));
+    wait_until(&mut h, "text-only model facts", |app| {
+        app.vision() == Support::No
+    });
+    with_screen(&mut h);
+    h.state_mut().attach_screen = true;
+    h.state_mut().draft = "private draft fixture".to_owned();
+
+    h.get_by_label("Send a test message").click();
+    wait_until(&mut h, "the test reply", |app| app.setup.test_passed);
+    let body: serde_json::Value =
+        serde_json::from_str(received.lock().unwrap().as_deref().unwrap()).unwrap();
+    let messages = body["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["content"], TEST_CONTEXT);
+    assert_eq!(messages[1]["content"], TEST_QUESTION);
+    assert!(messages.iter().all(|m| m["images"].is_null()));
+    assert_eq!(h.state().draft, "private draft fixture");
+}
+
+#[test]
 fn a_reply_streams_in_renders_markdown_and_is_saved() {
     let port = ollama(|_| {
         ndjson(

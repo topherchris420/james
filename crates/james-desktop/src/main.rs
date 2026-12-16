@@ -1410,7 +1410,9 @@ impl JamesApp {
             self.fail("Choose either the screenshot or the attached image(s) for this question.");
             return false;
         }
-        if (needs_screen || self.attach_screen || file_images) && self.vision() == Support::No {
+        if (needs_screen || (mode == Ask::Chat && self.attach_screen) || file_images)
+            && self.vision() == Support::No
+        {
             self.fail(format!(
                 "“{model}” can't read images (its server says so). Choose a vision model, such as Gemma 3, in Settings."
             ));
