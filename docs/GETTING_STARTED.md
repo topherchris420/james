@@ -131,7 +131,7 @@ your computer, such as llama.cpp's `llama-server`.
 Open James. The first time, it walks you through five short steps. Your
 progress is saved after each one, so you can close James and come back.
 
-<p align="center"><img src="assets/james-welcome.png" alt="Step 1, Welcome to James: it talks only to this computer, it sees your screen only when you ask, nothing happens without you; a Get started button." width="760" /></p>
+<p align="center"><img src="assets/james-welcome.png" alt="Earlier Welcome screen showing the Get started button and the screen-sharing and input review introductions." width="760" /></p>
 
 1. **Welcome** — what James is and isn't. Choose **Get started**.
 2. **Get a model app** — the steps above, for your system. When your model app
@@ -142,9 +142,12 @@ progress is saved after each one, so you can close James and come back.
 
    <p align="center"><img src="assets/james-connect.png" alt="Step 3, Connect: Connected to Ollama on port 11434. James will use gemma3:4b, which can read images, has a 4096-token context window and is loaded, according to Ollama." width="760" /></p>
 
-4. **Say hello** — James sends one short test message. When you see "It works",
-   your model answered. The test isn't kept in your conversation. The first
-   answer can take a minute while the model app loads the model.
+4. **Say hello** — James sends a built-in greeting, not your draft, chat
+   history, files or screenshot. Your model app decides where the request
+   runs. If it identifies the model as remote, James warns you before sending.
+   When you see “It works,” your model answered. The first answer can take a
+   minute; the test reply is not kept in your conversation. If you skip the
+   test, the connection is not yet verified.
 
    <p align="center"><img src="assets/james-test-message.png" alt="Step 4, Say hello: the reply 'Of course, let's get started!' and 'It works. gemma3:4b answered in 16 seconds.'" width="760" /></p>
 

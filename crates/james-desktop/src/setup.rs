@@ -96,8 +96,8 @@ fn welcome(app: &mut JamesApp, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         for (title, body) in [
             (
-                "It talks only to this computer.",
-                "James connects to a model app on this computer and nowhere else. It has no internet connection of its own and no account.",
+                "James connects to a model app on this computer.",
+                "No James account is needed. Your model app can forward requests to a cloud service. Choose a local model and leave cloud speech off to keep inference and speech on this computer.",
             ),
             (
                 "It sees your screen only when you ask.",
@@ -266,6 +266,7 @@ fn connect(app: &mut JamesApp, ui: &mut egui::Ui) {
                 .clicked()
             {
                 app.setup_reply = None;
+                app.setup.test_passed = false;
                 go(app, SetupStep::Test);
             }
         });
@@ -281,10 +282,22 @@ fn test(app: &mut JamesApp, ui: &mut egui::Ui) {
     card(ui, |ui| {
         ui.label(RichText::new("Say hello").size(22.0).strong());
         ui.label(format!(
-            "James will send one short test message to {} through {}. The reply isn't kept in your conversation.",
+            "James will send a built-in greeting to {} through {}. It won't send your draft, chat history, files or screenshot. The reply isn't kept in your conversation.",
             app.model.trim(),
             app.provider.label()
         ));
+        if app.remote_models.iter().any(|m| m == app.model.trim())
+            || app
+                .info_now()
+                .is_some_and(|info| info.remote_host.is_some())
+        {
+            ui.colored_label(
+                ui.visuals().warn_fg_color,
+                "Your model app says this model runs elsewhere. The test will leave this computer.",
+            );
+        } else {
+            ui.small("Your model app controls where this request runs. Check its settings if you want to stay offline.");
+        }
         ui.small(
             "The first reply can take a minute while the model app loads the model into memory.",
         );
@@ -316,6 +329,8 @@ fn test(app: &mut JamesApp, ui: &mut egui::Ui) {
                 .clicked()
             {
                 app.setup_reply = None;
+                app.setup.test_passed = false;
+                app.save_session();
                 app.setup_sent_at = Some(std::time::Instant::now());
                 app.send(Ask::Test);
             }
@@ -440,7 +455,14 @@ fn screen(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context) {
                 go(app, SetupStep::Done);
                 app.page = Page::Chat;
                 app.focus_composer = true;
+                if app.setup.test_passed {
                 app.info(format!("You're set up. Ask {} anything.", app.model.trim()));
+            } else {
+                app.tell(
+                    crate::Tone::Warn,
+                    "The connection test was skipped or did not succeed. Run setup again from Settings if you need help connecting.",
+                );
+            }
             }
         });
     });

@@ -11,7 +11,10 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
-Nothing yet.
+- First-run setup explains what its test sends and when the model is
+  reported to run elsewhere. Returning to the connection step or retrying
+  clears the earlier test result. Finishing after a skipped or failed test
+  no longer reports a verified connection.
 
 ## 0.4.0-preview.7 — 2026-12-15
 
