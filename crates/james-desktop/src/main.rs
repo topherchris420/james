@@ -10,6 +10,7 @@ mod evidence;
 mod evidence_view;
 mod floating;
 mod guide;
+mod investigation;
 mod lab_interop_view;
 mod lab_view;
 mod markdown;
@@ -722,7 +723,7 @@ struct JamesApp {
     attachment: attachments::Selection,
     /// The selection carried by the in-flight chat request. It is restored
     /// whole on failure or Stop, and dropped on success or explicit clearing.
-    unsent_selection: Option<attachments::Selection>,
+    unsent_selection: Option<(attachments::Selection, Option<workspace_read::ReadContext>)>,
     show_attachment: bool,
     file_directory: String,
     file_name: String,
@@ -1473,15 +1474,15 @@ impl JamesApp {
         self.attach_screen = false;
         // The selected files are only consumed when the request succeeds; the
         // exact frozen selection is kept here and restored on any failure.
-        self.unsent_selection = if mode == Ask::Chat {
-            Some(self.attachment.clone())
-        } else {
-            None
-        };
         if mode == Ask::Chat {
-            self.attachment = attachments::Selection::default();
+            // Move the frozen bytes instead of cloning up to 16 MiB of images.
+            // Voice and retries borrow an empty composer. They must never put
+            // an empty selection back over a different draft after a failure.
+            let files = std::mem::take(&mut self.attachment);
+            let workspace = self.workspace_context.take();
+            self.unsent_selection =
+                (!files.is_empty() || workspace.is_some()).then_some((files, workspace));
             self.attachment_path.clear();
-            self.workspace_context = None;
         }
         self.pending = None;
         self.streaming = None;
@@ -1528,8 +1529,9 @@ impl JamesApp {
     /// Puts back the files selected for a question whose request failed, so a
     /// refused or interrupted reply does not silently drop them.
     fn restore_unsent_selection(&mut self) {
-        if let Some(selection) = self.unsent_selection.take() {
-            self.attachment = selection;
+        if let Some((files, workspace)) = self.unsent_selection.take() {
+            self.attachment = files;
+            self.workspace_context = workspace;
         }
     }
     /// Sends the last question again, replacing its answer if there is one.
@@ -1549,18 +1551,25 @@ impl JamesApp {
             return;
         };
         self.draft = question.content;
-        // The screenshot selected for the unsent draft belongs to that
-        // draft, not to this retry of an earlier question.
-        let attach_screen = std::mem::replace(&mut self.attach_screen, false);
-        let attachment = std::mem::take(&mut self.attachment);
-        let workspace_context = self.workspace_context.take();
-        if !self.send(Ask::Chat) {
+        if !self.send_without_draft_files() {
             self.messages = saved;
         }
         self.draft = draft;
-        self.attach_screen = attach_screen;
+    }
+    /// A retry or spoken turn does not own the typed draft's file picker,
+    /// frozen documents or screenshot selection. Lab sharing is a separate,
+    /// ongoing preference for all chat questions.
+    fn send_without_draft_files(&mut self) -> bool {
+        let screen = std::mem::take(&mut self.attach_screen);
+        let attachment = std::mem::take(&mut self.attachment);
+        let path = std::mem::take(&mut self.attachment_path);
+        let workspace = self.workspace_context.take();
+        let sent = self.send(Ask::Chat);
+        self.attach_screen = screen;
         self.attachment = attachment;
-        self.workspace_context = workspace_context;
+        self.attachment_path = path;
+        self.workspace_context = workspace;
+        sent
     }
     fn has_conversation_context(&self) -> bool {
         !self.messages.is_empty()
@@ -1795,16 +1804,10 @@ impl JamesApp {
     /// draft or consume the screenshot selected for that draft.
     fn send_voice_question(&mut self, question: String) -> bool {
         let typed = std::mem::replace(&mut self.draft, question);
-        let attached = std::mem::replace(&mut self.attach_screen, false);
-        let attachment = std::mem::take(&mut self.attachment);
-        let workspace_context = self.workspace_context.take();
-        let sent = self.send(Ask::Chat);
+        let sent = self.send_without_draft_files();
         if sent || !typed.is_empty() {
             self.draft = typed;
         }
-        self.attach_screen = attached;
-        self.attachment = attachment;
-        self.workspace_context = workspace_context;
         sent
     }
     fn attach_file(&mut self, path: PathBuf) {
@@ -2503,6 +2506,7 @@ impl JamesApp {
                     self.keep_partial_reply(
                         "Reply interrupted: the background task stopped unexpectedly.",
                     );
+                    self.restore_unsent_selection();
                     self.asking = None;
                     self.thinking = false;
                     self.fail("A background task stopped unexpectedly.");
@@ -2532,6 +2536,7 @@ impl JamesApp {
             self.guide_after_capture = false;
             self.setup_capture = false;
             let kept = self.keep_partial_reply("Stopped by you before the reply finished.");
+            self.restore_unsent_selection();
             self.recovery = review::read_intent(&self.intent_path());
             if self.asking == Some(Ask::Test) {
                 self.setup_reply = None;
@@ -3573,7 +3578,10 @@ impl JamesApp {
                     egui::ScrollArea::vertical()
                         .id_salt("conversation")
                         .stick_to_bottom(true)
-                        .show(ui, |ui| chat::conversation(self, ui));
+                        .show(ui, |ui| {
+                            chat::conversation(self, ui);
+                            investigation::starter(self, ui);
+                        });
                 }
                 return;
             }

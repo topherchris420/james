@@ -66,9 +66,37 @@ pub struct Citation {
     pub end: usize,
 }
 
+impl Source {
+    /// Reuse only the range bound to this receipt. The original file may
+    /// have changed or disappeared. Never reopen it, or put its text into a
+    /// user-role draft where it could be mistaken for instructions.
+    pub fn excerpt(&self, start: usize, end: usize) -> Option<crate::attachments::Attachment> {
+        let lines = self.lines.get(start.checked_sub(1)?..end)?;
+        if lines.iter().all(|line| line.trim().is_empty()) {
+            return None;
+        }
+        let mut text = lines.join("\n");
+        // str::lines ignores a terminal newline. Preserve a cited blank last row.
+        if text.ends_with('\n') {
+            text.push('\n');
+        }
+        Some(crate::attachments::Attachment {
+            id: 0,
+            name: format!("Lines {}-{} · {}", start, end, self.name),
+            content: crate::attachments::Content::Text(text),
+        })
+    }
+}
+
 /// Recognize the documented syntax, including malformed [S...] attempts.
 /// Unknown, reversed, zero, oversized and overflowing ranges stay unresolved.
 pub fn citations(answer: &str, sources: &[Source]) -> Vec<Citation> {
+    scan(answer, sources).0
+}
+
+/// Report when the cap left more candidates, even if earlier ones were
+/// duplicates. A small number of displayed rows need not mean a full scan.
+pub fn scan(answer: &str, sources: &[Source]) -> (Vec<Citation>, bool) {
     let mut result = Vec::new();
     let mut rest = answer;
     for _ in 0..MAX_CITATION_ATTEMPTS {
@@ -117,7 +145,7 @@ pub fn citations(answer: &str, sources: &[Source]) -> Vec<Citation> {
         }
         rest = &rest[end..];
     }
-    result
+    (result, rest.contains("[S"))
 }
 
 #[derive(Debug, Serialize)]
@@ -226,6 +254,29 @@ mod tests {
         assert_eq!(found.iter().filter(|c| c.source.is_some()).count(), 1);
         let many = (1..1000).map(|i| format!("[S{i}:L1]")).collect::<String>();
         assert_eq!(citations(&many, &sources).len(), MAX_CITATION_ATTEMPTS);
+    }
+
+    #[test]
+    fn excerpt_preserves_exact_range_and_cannot_resolve_missing_or_empty_lines() {
+        let sources = [Source::new(0, "one.txt", "omit\r\nα\r\n\r\nβ\n\nomit")];
+        let file = sources[0].excerpt(2, 5).unwrap();
+        assert_eq!(file.name, "Lines 2-5 · one.txt");
+        let crate::attachments::Content::Text(text) = file.content else {
+            panic!()
+        };
+        assert_eq!(Source::new(0, &file.name, &text).lines, ["α", "", "β", ""]);
+        for (start, end) in [(0, 1), (5, 5), (2, 8), (3, 2), (1, usize::MAX)] {
+            assert!(sources[0].excerpt(start, end).is_none());
+        }
+    }
+
+    #[test]
+    fn scan_discloses_more_candidates_even_after_duplicate_references() {
+        let repeated = "[S1:L1]".repeat(MAX_CITATION_ATTEMPTS);
+        assert!(!scan(&repeated, &[]).1);
+        let (refs, limited) = scan(&(repeated + " [S2:L1]"), &[]);
+        assert!(limited);
+        assert_eq!(refs.len(), 1);
     }
 
     #[test]
