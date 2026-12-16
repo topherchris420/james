@@ -21,6 +21,11 @@ session, microphone or screen reader.
 
 ## Capability matrix
 
+The [December 16 development checks](VALIDATION.md#local-connection-and-recovery-checks-2026-12-16)
+used the real llama.cpp server with the headless Linux interface and an
+isolated home for Linux package checks. The Windows and macOS changes have
+cross-target checks only in that run. The published assets are unchanged.
+
 Development-branch additions on November 11, 2026: source references, the request
 evidence inspector and local history search have Linux fake-server/headless GUI
 coverage. Windows/macOS physical-device validation and real-model citation

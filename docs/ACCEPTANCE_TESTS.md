@@ -56,7 +56,7 @@ window manager, no GPU, no audio, driven with `xdotool`; see
 2. Install it the way the [getting started guide](GETTING_STARTED.md#1-install-james) says (including the unsigned-build warning on Windows and macOS).
 3. Open James from the Start menu, Applications, or the application menu.
 
-**Expected:** James opens at **Welcome to James**, step 1 of 5. No terminal was needed. The data folder does not exist until a setting is saved.
+**Expected:** James opens at **Welcome to James**, step 1 of 5. No terminal was needed. On the development branch the profile folder contains an empty `profile.lock` on launch. Open another copy and check that it offers **Try again**. Close the first, retry in the second and confirm that it loads the latest settings.
 **Automated:** CI installs both Linux packages in Ubuntu 22.04 and runs `james --version`; GUI test `first_run_setup_saves_each_step_and_resumes_after_a_restart`.
 
 ### 2. No model software is installed
@@ -64,7 +64,7 @@ window manager, no GPU, no audio, driven with `xdotool`; see
 1. Make sure nothing listens on ports 1234, 11434 and 8080.
 2. In setup, choose **Get started**, then **My model app is running**.
 
-**Expected:** "No model server answered on this computer (ports 1234, 11434, 8080)…" with what to start; **Next** stays disabled; nothing is installed or downloaded.
+**Expected:** Each app and port shows a reason and a next step. On a fresh profile **Next: say hello** stays disabled. James installs and downloads nothing.
 **Automated:** `find_prefers_a_server_with_a_local_chat_model`, `find_servers_*` in `james-models`.
 
 ### 3. LM Studio is installed but not running
@@ -78,13 +78,14 @@ window manager, no GPU, no audio, driven with `xdotool`; see
 
 1. Start LM Studio's server with no model loaded (or Ollama with no models pulled), then press **Find my model server**.
 
-**Expected:** "LM Studio is running on port 1234, but it has no models yet. Download and load a model in LM Studio, then try again." A working model choice is never replaced by an empty server. With LM Studio's just-in-time loading, a listed but unloaded model shows "loads on first use".
-**Automated:** `describe_found` tests; LM Studio `/api/v0/models` parsing tests.
+**Expected:** The LM Studio row on port 1234 shows "No models yet" and explains how to load a model. A working model choice is never replaced by an empty server. With LM Studio's just-in-time loading, a listed but unloaded model shows "loads on first use".
+**Automated:** `setup_distinguishes_unreachable_empty_and_remote_only_servers`, `find_prefers_a_server_with_a_local_chat_model` and the LM Studio `/api/v0/models` parsing tests.
 
 ### 5. A compatible local model connects
 
 1. Load a model (suggested: Gemma 3 4B) and press **Find my model server**.
-2. Check the model line under the model picker.
+2. Check the model line under the model picker. Choose **Next: say hello** and send the greeting.
+3. Repeat on a custom port through **Use a different port**. With an existing chat, use **Settings → Test this connection**. Confirm your draft and the previous answer's request evidence stay intact.
 
 **Expected:** The model is selected; its server's facts are shown ("can read images, 4096-token context window, loaded (according to Ollama)"); a cloud model is labelled "(runs elsewhere)" and never auto-selected; **Send a test message** gets a real reply and "It works".
 **Automated:** `setup_finds_a_model_says_hello_and_keeps_the_test_out_of_history`, `a_cloud_model_is_flagged_before_anything_is_sent`, capability parsing tests recorded from real servers.
@@ -149,7 +150,7 @@ window manager, no GPU, no audio, driven with `xdotool`; see
 
 1. Settings → Privacy: turn off **Keep my conversations on this computer**; then **Clear conversation…**; then **Delete all James data…**.
 
-**Expected:** Each asks first where it destroys data. After deleting, setup starts again and only an unchecked action record (if any) remains. Check the folder by hand. Uninstalling on Windows asks whether to delete data (default No).
+**Expected:** Turning off history removes saved chat text from the active session on successful save. Clear and Delete ask for confirmation. After deleting, setup starts again. The empty `profile.lock` and any unchecked action record remain. Check the folder by hand. Uninstalling on Windows asks whether to delete data (default No).
 **Automated:** `turning_off_history_removes_the_saved_conversation`, `deleting_everything_asks_first_and_keeps_an_unchecked_action_record`, `delete_all_keeps_an_unresolved_action_record`, `deleting_everything_stops_the_team_and_removes_its_journal_and_notes`, `delete_all_also_removes_kept_copies_of_unreadable_sessions`.
 
 ### 15. R.A.I.N. Lab is unavailable

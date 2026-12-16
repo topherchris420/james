@@ -36,3 +36,8 @@ socket2 = "0.6"
 
 [lints]
 workspace = true
+
+# File::try_lock is newer than our desktop MSRV. Use the existing Unix
+# dependency for safe, nonblocking advisory locks and Windows share modes there.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }

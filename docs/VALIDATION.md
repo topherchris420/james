@@ -5,6 +5,56 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Local connection and recovery checks (2026-12-16)
+
+Development source based on `7afee5b`. The package version remains
+`0.4.0-preview.7`. The candidate is unsigned and distinct from the published
+preview. No new release or readiness score is implied.
+
+| Check | Observed in the Linux x86-64 workspace |
+| --- | --- |
+| Locked workspace suite | 465 passed on Rust 1.100.1. Three opt-in tests were skipped by default. The live test below passed separately. Both physical screen-capture tests remained skipped. Formatting and strict Clippy passed. |
+| Compatibility | The Rust 1.85 core CI set passed 155 tests and strict Clippy. The desktop, gate and platform crates passed Rust 1.88 checks. Windows x64 MSVC and Apple silicon macOS were cross-checked from Linux without running their binaries. |
+| Setup and reconnection | Headless egui tests exercised provider and port entry, switching between servers with identical model names, explicit remote selection, stale results, memory-only history and a repeat greeting that preserved an existing draft, conversation and request evidence. |
+| Cancellation and recovery | Three stalled mock servers were cancelled together. A 2,048-fragment reply was delivered in order across frames. A second writer was refused across save and delete. Process exit released the profile lock. Dismissing a failed recovery notice did not resume writes. |
+| Linux user install | Verified preview.7 downloads against the release checksums. Installed the published archive, replaced it with the candidate, repeated the install and uninstalled in a temporary home. Compared installed binaries with their source files, checked the launcher path and verified the synthetic session stayed byte-identical. Both builds printed the same version. |
+| Linux packages | Verified generated SHA-256 files. Extracted the Debian package, compared binaries and notices with the archive, and ran `--version`. The local build requires glibc 2.39. No system package installation was performed for this candidate. |
+
+### Repeat the live model check
+
+The test uses a disposable profile and an explicitly specified loopback
+server. Use a dedicated instance that exposes just the test model. The
+following are the two independently obtained inputs from this run.
+
+| Input | SHA-256 |
+| --- | --- |
+| [llama.cpp b13361, Ubuntu x64 archive](https://github.com/ggml-org/llama.cpp/releases/download/b13361/llama-b13361-bin-ubuntu-x64.tar.gz), commit `96ffc6887` | `873e899923e62c25cf0619b2ce06af144f1442c0ebc6d80501e91a9e1f6066bb` |
+| [SmolLM2 360M Instruct Q4_K_M](https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/blob/7be6f65f1db715fe5dc5a4634c0d459b4eed42ec/SmolLM2-360M-Instruct-Q4_K_M.gguf) | `2fa3f013dcdd7b99f9b237717fa0b12d75bbb89984cc1274be1471a465bac9c2` |
+
+Start the server with the verified model file. In a second terminal, run
+the test from the repository root once the server is ready.
+
+```sh
+llama-server -m SmolLM2-360M-Instruct-Q4_K_M.gguf --host 127.0.0.1 \
+  --port 18435 --alias james-smoke --no-ui -c 4096 -t 3 -np 1 -n 96
+```
+
+```sh
+JAMES_TEST_LLAMA_PORT=18435 JAMES_TEST_LLAMA_MODEL=james-smoke \
+  cargo test --locked -p james-desktop live_llama_setup_chat_and_restart -- --ignored
+```
+
+Starting at Connect, the AccessKit test selected llama.cpp, entered the
+port, discovered the model and verified a greeting outside history. It sent
+a synthetic chat question, reopened the saved session in a new application
+instance, then stopped a second reply after streaming began. James marked
+the partial reply incomplete. The server logged cancellation in this run.
+
+The automated test checks delivery and state, not answer quality. The
+workspace could not launch a native X display. This run provides no physical
+desktop, screen-reader, human onboarding, signing or independent review
+evidence. The [public beta gate](END_USER_READINESS.md) remains open.
+
 ## Published preview.7 download check (2026-12-15)
 
 **Candidate:** the published

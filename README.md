@@ -107,7 +107,7 @@ Choose a package from [v0.4.0-preview.7](https://github.com/topherchris420/james
 | Ubuntu 22.04+, Debian 12+, Mint 21+, x64 | `james_0.4.0-preview.7_amd64.deb` |
 | Other Linux x64, glibc 2.35+ | `James-0.4.0-preview.7-linux-x86_64.tar.gz` |
 
-Windows and macOS downloads are unsigned. Check `SHA256SUMS.txt` and the available build-provenance attestations on the release. These verify integrity and build origin, not software safety. **Windows ARM has no native package; x64 emulation is untested.** [Installation details](docs/INSTALLER.md) · [Platform support](docs/PLATFORM_SUPPORT.md).
+Windows and macOS downloads are unsigned. Check `SHA256SUMS.txt` and the available build-provenance attestations on the release. These verify integrity and build origin, not software safety. **Windows ARM has no native package.** An [earlier x64 build was tried under emulation](docs/VALIDATION.md#windows-arm64-desktop-rehearsal-2026-12-01). [Installation details](docs/INSTALLER.md) · [Platform support](docs/PLATFORM_SUPPORT.md).
 
 ### 2. Start your model server
 
@@ -130,6 +130,8 @@ For a graphical setup, load a model in LM Studio and enable its **Developer** se
 ### 3. Say hello
 
 Open James and follow the five-step setup: **Welcome → Model app → Connect → Test message → Screen permissions**. If discovery fails, choose your server and local port in **Settings**, then select a model.
+
+**Building from source?** Choose **Find a running model** to skip the installation walkthrough, or **Use a different port** in Connect. Decide whether to keep chats before your first question. Recheck a model later under **Settings → Test this connection**. These changes are [unreleased](CHANGELOG.md#unreleased).
 
 Try one question, inspect which model answered, and stop a long response. Then attach a document or preview a screenshot before sharing it. Configure optional voice and history retention in Settings when you are ready.
 
