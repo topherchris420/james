@@ -54,10 +54,22 @@ fn fake_server(handler: impl Fn(&str, &str) -> Chunks + Send + Sync + 'static) -
                         return;
                     }
                 }
+                linger(socket, reader);
             });
         }
     });
     port
+}
+
+/// Ends a reply the way a real HTTP server does: FIN after the last byte,
+/// then wait for the client to hang up before closing. Dropping the socket
+/// straight away can turn the close into a reset, and Windows discards
+/// reply bytes the client has received but not yet read when one arrives.
+/// A slow reader then loses the end of a long stream (os error 10054).
+fn linger(socket: std::net::TcpStream, mut reader: impl Read) {
+    if socket.shutdown(std::net::Shutdown::Write).is_ok() {
+        let _ = std::io::copy(&mut reader, &mut std::io::sink());
+    }
 }
 
 fn json(body: &str) -> Chunks {
