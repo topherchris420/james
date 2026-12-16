@@ -10,6 +10,7 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::PoisonError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod freefall_flow;
 mod investigation_flow;
 
 type Chunks = Vec<(Duration, Vec<u8>)>;
@@ -3346,7 +3347,13 @@ fn live_llama_setup_chat_and_restart() {
     let start = Instant::now();
     loop {
         h.step();
-        if h.state().streaming.is_some() {
+        // Some models start with whitespace. Wait for text that
+        // keep_partial_reply can actually preserve before stopping.
+        if h.state()
+            .streaming
+            .as_deref()
+            .is_some_and(|text| !text.trim().is_empty())
+        {
             break;
         }
         assert!(

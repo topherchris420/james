@@ -15,11 +15,11 @@ Chat, talk, explore your screen, and work with documents — with context you ca
 
 Windows · macOS · Linux &nbsp; / &nbsp; Native Rust desktop &nbsp; / &nbsp; No James account required
 
-<a href="https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/marketing/james-film.jpg" /><img src="docs/assets/marketing/james-film.webp" alt="Can you see a sound? James compares two patterns in vibrating sand. Watch the film with sound." width="896" /></picture></a>
+<a href="https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/marketing/james-live.jpg" /><img src="docs/assets/marketing/james-live.webp" alt="James × Freefall. Watch with sound as James reads a selected button and follows its change from Match levels to Run comparison." width="896" /></picture></a>
 
-**Can you see a sound?** · [▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@48f19f8c6beecfa76347d342322b86565a20dee4/docs/assets/marketing/james-film.mp4) · [Download MP4](https://github.com/topherchris420/james/raw/refs/heads/main/docs/assets/marketing/james-film.mp4) · 33 seconds · 1080p
+**Can you see a sound?** · **[▶ Watch with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4) · [Visual transcript](docs/assets/marketing/README.md#can-you-see-a-sound) · 48.5 seconds · 1080p
 
-<sub>Did a higher note change the pattern in the sand? James spots another variable in the lab notes. The film uses illustrative patterns and a scripted example in the James desktop interface. <a href="docs/assets/marketing/README.md#can-you-see-a-sound">Read the visual transcript</a>.</sub>
+<sub>The silent preview shows James reading a button as its label changes. The full film opens with illustrated sand patterns and a scripted chat, then shows the <a href="docs/FREEFALL.md#live-guide">Freefall live guide</a> running in the development build.</sub>
 
 **Try the film’s experiment in the [development build](#under-the-hood).** Choose **Try without a model** on the welcome screen. Read the two observations and design a third trial. After setup, **Load sample question** lets you compare your own model’s reasoning with the film. [See the walkthrough](docs/GETTING_STARTED.md#try-the-plate-experiment). This feature is unreleased.
 
@@ -49,6 +49,8 @@ Explore with a model of your choosing, influence the inquiry by selecting which 
 | **Thinking things through** | Stream answers from your chosen model. Stop a reply, ask again, copy the conversation, or search retained chat history locally. |
 | **What is on your screen** | Capture on request, inspect the preview, select a region, and ask a vision-capable model. **Guide me** offers numbered instructions and a checklist you control. |
 | **The files in front of you** | Attach text, extractable PDFs, and supported images. Review up to eight files before sending; inspect line references in document answers. Scanned PDFs need OCR outside James. |
+| **Live screen guidance** *(development build)* | [Start a Freefall live guide](docs/FREEFALL.md#live-guide). Choose an area, type or dictate a goal and get a hint as the app changes. Drag over a detail to help the model read it. Pause or change direction mid-answer. |
+| **Picking up a Freefall task** *(development build)* | Read a local Freefall task and its notes, inspect an optional screen image, and choose what to attach to chat. Ask James to cite the notes. [Connect Freefall](docs/FREEFALL.md). |
 | **A conversation out loud** | Use Talk, Dictate, and read aloud. Live Talk accepts follow-ups and lets you interrupt spoken replies with the Talk shortcut. Voice setup depends on your platform. |
 | **Keeping your place** | Summon a compact conversation view or open the floating octopus companion with a timer and reminders. Timers and reminder delivery require James to stay open. |
 | **Taking a deliberate next step** | On Windows, review one proposed click, key, or text entry before allowing it. Type or dictate "press enter" or `type "hello"` and James reads it instantly, with no model. The review card warns in plain words before a send, a payment, a terminal command or a sign-in. Guidance and spoken replies never authorize input. |
@@ -147,8 +149,9 @@ James asks you to choose what the model sees and review computer input before it
 
 | Boundary | What it means in practice |
 | --- | --- |
-| **Local model connection** | Model, Lab, and Shepherd connections use loopback addresses on this computer. A separately running server can still relay to the cloud; check its configuration. |
+| **Local model connection** | Model, Lab, Freefall and Shepherd connections use loopback addresses on this computer. A separately running server can still relay to the cloud; check its configuration. |
 | **Selected context** | Screenshots are captured on request. Text, images, and documents go to the model when you submit them or request guidance. Capturing a preview alone does not send it. |
+| **Freefall capture** *(development build)* | Reading tasks requests no image. Previewing a frame can start continued capture in Freefall. Live guide automatically shares the changing selection with your model for up to three minutes. Stop capture separately in Freefall or shut down its MCP server. |
 | **Optional cloud speech** | Google Cloud Text-to-Speech sends text selected for playback to Google on Windows/macOS. It is opt-in; platform speech is the default. The API key is stored locally without encryption. |
 | **Local history** | Retained conversations and preferences live in local `session.json`. History can be turned off. Local files are not encrypted against another process with the same user access. |
 | **One reviewed Windows input** | You review the exact proposed input. **Allow once** starts a countdown; expiry, intent-record, and target checks gate dispatch. You then inspect the result. |

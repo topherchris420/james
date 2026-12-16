@@ -4,11 +4,38 @@ James 0.4.0 is an unsigned **developer preview**, not an OS sandbox. It talks to
 
 ## Network
 
-Model, Lab and explicitly enabled Shepherd requests go through `james-loopback`, whose only address input is a port. It connects to `127.0.0.1` or `::1` and cannot express another destination; these paths use no DNS, proxy, TLS or redirect following. Header, line and body sizes are bounded, connections have connect, idle and total timeouts, and Stop shuts the socket down from the UI thread. Optional Google Cloud Text-to-Speech uses a separate platform-helper path to contact Google, as described below. James has no telemetry, crash upload or automatic update check.
+Model, Lab, Freefall and Shepherd requests go through `james-loopback`, whose only address input is a port. It connects to `127.0.0.1` or `::1` and cannot express another destination; these paths use no DNS, proxy, TLS or redirect following. Header, line and body sizes are bounded, connections have connect, idle and total timeouts, and Stop shuts the socket down from the UI thread. Optional Google Cloud Text-to-Speech uses a separate platform-helper path to contact Google, as described below. James has no telemetry, crash upload or automatic update check.
 
 A loopback endpoint does not authenticate the process behind it, and it does not prove inference stays on this computer. Ollama, for one, can relay a model to its cloud service. James reads what the server reports: models it marks as remote are labelled "runs elsewhere", warned about before use, and never chosen automatically, but a server can relay without saying so. Use model apps you trust. Authenticated model servers are not supported. The optional Google speech API key is stored in local session settings without encryption.
 
 **Find my model server** sends one model-list request to each of ports 1234, 11434 and 8080, only when the person presses it, and accepts only a well-formed model list. **Check what this model can do** reads the server's own capability endpoints, each bounded to five seconds and 1 MiB. Neither ever installs, starts, loads or downloads anything.
+
+### Optional Freefall reads
+
+The [Freefall panel](docs/FREEFALL.md) sends a bearer token only to
+`127.0.0.1` on the chosen port. The token can grant screen and input access
+to another client. A listener can impersonate the server, so confirm it is
+the intended process first. James keeps the token in process memory and
+excludes it from saved settings, error details and model requests. Clearing
+the field does not guarantee erasure from memory or revoke the token.
+
+James requests only tasks or, after separate confirmation, an observation.
+Freefall can begin continuous capture in response. Stop and Forget in James
+do not end Freefall's own capture. Review the whole frame for sensitive data,
+including other visible tasks. Only selected items are staged as untrusted
+chat attachments. Freefall frames never become James input targets. Freefall
+and the selected model server have their own storage and network policies.
+
+A separate **Start live guide** confirmation allows repeated observations and
+automatic model requests for the selected image area. Sessions end after
+three minutes including pauses and allow at most 40 model requests. James
+rejects known remote models and sends neither task metadata nor chat history.
+A crop limits the pixels sent to the model. It does not constrain Freefall
+capture or follow a particular window. A source switch with the same
+dimensions, mode and rising sequence may be invisible. Keep sensitive
+material and James itself outside the area. No hint, mark or Freefall frame
+can enter the input pipeline. An explicit Windows handoff closes the guide,
+takes a new primary capture and uses the normal reviewed proposal path.
 
 ### Optional Shepherd coordination
 
@@ -20,7 +47,7 @@ The hub's **TEAM_TOKEN grants broad workspace authority** even though James send
 
 Screen capture happens only on an explicit button press, after James hides for three seconds. The picture stays in memory, and it goes to the model only when the person attaches it or presses Guide me or Suggest one action. Guide me and Suggest one action send only the screenshot and the question: no conversation history and no Lab snapshot. On macOS and Linux, tools that need a file (screen capture, whisper.cpp) use a fresh owner-only temporary folder created with create-not-reuse semantics and removed immediately.
 
-Voice can only become chat text; it has no path to approving or sending input. Model replies, screen text and Lab snapshots are untrusted data. Prompt instructions are not a security boundary: model output can at most propose one allowlisted action for review, and its stated reason is shown on one line, without line breaks or invisible formatting, as the model's words, not as a guarantee. A Lab snapshot goes only with chat questions, so Lab text never reaches the request that proposes an action.
+Voice can supply chat text or a live goal. It cannot approve input. Model replies, screen text and Lab snapshots are untrusted data. Prompt instructions are not a security boundary: model output can at most propose one allowlisted action for review, and its stated reason is shown on one line, without line breaks or invisible formatting, as the model's words, not as a guarantee. A Lab snapshot goes only with chat questions, so Lab text never reaches the request that proposes an action.
 
 Links in replies open only after James names the site, shows the full address and the person chooses **Open in browser**; only `http` and `https` addresses can open. A model can write any address, and an address can carry text from the conversation or the screen to that site, so James warns when one carries a lot of text after the site name. On Windows and macOS, optional Google Cloud Text-to-Speech is another outbound path: when enabled, James sends the spoken answer text to Google's service. Platform speech remains local when cloud speech is off. The Google API key is stored in the local session settings without encryption; use a restricted key and understand your provider's handling of text and credentials.
 

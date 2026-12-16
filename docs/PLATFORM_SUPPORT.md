@@ -21,6 +21,11 @@ session, microphone or screen reader.
 
 ## Capability matrix
 
+[Freefall live guide](VALIDATION.md#freefall-live-guide-2026-12-16) ran on
+Linux with Xvfb, a Freefall session and a local vision model. Windows and
+macOS have cross-target checks. Physical microphone use, the Windows
+handoff on a device and packaged Freefall remain unverified.
+
 The [December 16 development checks](VALIDATION.md#local-connection-and-recovery-checks-2026-12-16)
 used the real llama.cpp server with the headless Linux interface and an
 isolated home for Linux package checks. The Windows and macOS changes have

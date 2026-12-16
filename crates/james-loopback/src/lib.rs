@@ -114,6 +114,7 @@ impl Default for Limits {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Client {
     port: u16,
+    ipv4_only: bool,
     timeouts: Timeouts,
     limits: Limits,
 }
@@ -142,9 +143,23 @@ impl Client {
         }
         Ok(Self {
             port,
+            ipv4_only: false,
             timeouts: Timeouts::default(),
             limits: Limits::default(),
         })
+    }
+
+    /// Pin credentials for an IPv4-only service to 127.0.0.1. A different
+    /// process may be listening on the same port at ::1.
+    pub fn ipv4_only(mut self) -> Self {
+        self.ipv4_only = true;
+        self
+    }
+
+    fn addresses(self) -> impl ExactSizeIterator<Item = SocketAddr> {
+        candidates(self.port)
+            .into_iter()
+            .take(if self.ipv4_only { 1 } else { 2 })
     }
 
     pub fn with_timeouts(mut self, timeouts: Timeouts) -> Self {
@@ -240,7 +255,7 @@ impl<'a> Request<'a> {
             validate_header("Content-Type", content_type)?;
         }
         let timeouts = self.client.timeouts;
-        let (stream, address) = connect(self.client.port, timeouts, started)?;
+        let (stream, address) = connect(self.client, started)?;
         let abort = AbortHandle {
             stream: Arc::new(stream.try_clone()?),
             aborted: Arc::new(AtomicBool::new(false)),
@@ -345,16 +360,14 @@ fn validate_header(name: &str, value: &str) -> Result<(), Error> {
     }
 }
 
-fn connect(
-    port: u16,
-    timeouts: Timeouts,
-    started: Instant,
-) -> Result<(TcpStream, SocketAddr), Error> {
+fn connect(client: Client, started: Instant) -> Result<(TcpStream, SocketAddr), Error> {
+    let port = client.port;
+    let timeouts = client.timeouts;
     // IPv4 and IPv6 share one connect budget. Giving each address the full
     // timeout can double the wait, particularly on Windows where an unbound
     // IPv6 loopback port may time out instead of refusing immediately.
     let mut failures = Vec::new();
-    for (index, address) in candidates(port).into_iter().enumerate() {
+    for (index, address) in client.addresses().enumerate() {
         debug_assert!(address.ip().is_loopback());
         let elapsed = started.elapsed();
         if let Some(total) = timeouts.total {
@@ -368,7 +381,7 @@ fn connect(
         }
         // Reserve half the initial budget for IPv6, even if an unbound IPv4
         // loopback port consumes its entire allowance on Windows.
-        if index == 0 {
+        if index == 0 && !client.ipv4_only {
             wait /= 2;
         }
         if wait.is_zero() {
@@ -985,6 +998,13 @@ mod tests {
             Ok(()) | Err(Error::Closed) => {}
             other => panic!("Stop must not surface as a transport error: {other:?}"),
         }
+    }
+
+    #[test]
+    fn ipv4_only_excludes_the_fallback_even_on_connection_failure() {
+        let client = Client::new(8766).unwrap();
+        assert!(client.addresses().eq(candidates(8766)));
+        assert!(client.ipv4_only().addresses().eq([candidates(8766)[0]]));
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod edge_dock;
 mod evidence;
 mod evidence_view;
 mod floating;
+mod freefall;
 mod guide;
 mod investigation;
 mod lab_interop_view;
@@ -528,6 +529,7 @@ enum Tone {
     Error,
 }
 enum WorkerResult {
+    Freefall(freefall::Read, Result<freefall::Snapshot, String>),
     SettingsProposal(Result<settings_page::Proposal, String>),
     SettingsOpened(Result<(), String>),
     /// The whole selection after loading one more selected file, so a worker
@@ -554,7 +556,7 @@ enum WorkerResult {
         rationale: String,
         note: Result<String, String>,
     },
-    Screen(Result<Screenshot, String>),
+    Screen(Result<Screenshot, String>, Option<String>),
     Dictation(Result<String, String>),
     Speech(Result<(), String>),
     Action(Result<String, String>),
@@ -568,6 +570,34 @@ struct Worker {
     wait_on_close: bool,
 }
 impl Worker {
+    fn spawn(
+        label: &'static str,
+        work: impl FnOnce(&Job) -> WorkerResult + Send + 'static,
+    ) -> Self {
+        let cancel = Cancellation::default();
+        let abort = AbortSlot::default();
+        // Backpressure keeps a burst of tiny deltas from filling memory
+        // while the UI is paused. Never wait for this queue on the UI thread.
+        let (tx, rx) = mpsc::sync_channel(64);
+        let job = Job {
+            cancel: cancel.clone(),
+            tx,
+            abort: abort.clone(),
+        };
+        let join = std::thread::spawn(move || {
+            let result = work(&job);
+            let _ = job.tx.send(result);
+        });
+        Self {
+            rx,
+            cancel,
+            abort,
+            label,
+            join: Some(join),
+            wait_on_close: true,
+        }
+    }
+
     /// Stops native helpers through the cancellation flag and closes any open
     /// model connection, so a streaming reply ends on the wire, not just on screen.
     fn stop(&self) {
@@ -600,6 +630,17 @@ struct Job {
     abort: AbortSlot,
 }
 impl Job {
+    /// Allow time to switch windows after requesting minimization.
+    fn wait_for_screen(&self) -> Result<(), String> {
+        for _ in 0..30 {
+            if self.cancel.is_cancelled() {
+                return Err("Capture cancelled".into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    }
+
     fn send(&self, progress: WorkerResult) {
         if !self.cancel.is_cancelled() {
             let _ = self.tx.send(progress);
@@ -716,6 +757,7 @@ struct JamesApp {
     /// The checklist for the latest Guide me answer, with where (if anywhere)
     /// its steps are on that answer's screenshot. Memory only: never saved.
     guide_marks: Option<guide::GuidePlan>,
+    freefall: freefall::State,
     overlay: overlay::Overlay,
     draft: String,
     attachment_path: String,
@@ -878,6 +920,7 @@ impl JamesApp {
             asking: None,
             sent_image: None,
             guide_marks: None,
+            freefall: freefall::State::default(),
             overlay: overlay::Overlay::default(),
             draft: String::new(),
             attachment_path: String::new(),
@@ -978,7 +1021,7 @@ impl JamesApp {
         app
     }
     fn busy(&self) -> bool {
-        self.worker.is_some() || self.scheduled.is_some()
+        self.worker.is_some() || self.scheduled.is_some() || self.freefall.live.is_some()
     }
     fn intent_path(&self) -> PathBuf {
         session::intent_path(&self.session)
@@ -1182,28 +1225,7 @@ impl JamesApp {
         label: &'static str,
         work: impl FnOnce(&Job) -> WorkerResult + Send + 'static,
     ) {
-        let cancel = Cancellation::default();
-        let abort = AbortSlot::default();
-        // Backpressure keeps a burst of tiny deltas from filling memory
-        // while the UI is paused. Never wait for this queue on the UI thread.
-        let (tx, rx) = mpsc::sync_channel(64);
-        let job = Job {
-            cancel: cancel.clone(),
-            tx,
-            abort: abort.clone(),
-        };
-        let join = std::thread::spawn(move || {
-            let result = work(&job);
-            let _ = job.tx.send(result);
-        });
-        self.worker = Some(Worker {
-            rx,
-            cancel,
-            abort,
-            label,
-            join: Some(join),
-            wait_on_close: true,
-        });
+        self.worker = Some(Worker::spawn(label, work));
         self.info(label);
     }
     fn launch_model(
@@ -1575,6 +1597,7 @@ impl JamesApp {
         !self.messages.is_empty()
             || !self.draft.is_empty()
             || self.screen.is_some()
+            || self.freefall.has_context()
             || !self.attachment.is_empty()
             || self.file_proposal.is_some()
             || self.settings_proposal.is_some()
@@ -1600,6 +1623,7 @@ impl JamesApp {
         self.conversation_change = Some(String::new());
         if !self.draft.is_empty()
             || self.screen.is_some()
+            || self.freefall.has_context()
             || !self.attachment.is_empty()
             || self.file_proposal.is_some()
             || self.settings_proposal.is_some()
@@ -1629,6 +1653,7 @@ impl JamesApp {
         self.show_history = false;
         if !self.draft.is_empty()
             || self.screen.is_some()
+            || self.freefall.has_context()
             || !self.attachment.is_empty()
             || self.file_proposal.is_some()
             || self.settings_proposal.is_some()
@@ -1686,6 +1711,7 @@ impl JamesApp {
             return;
         }
         self.messages.clear();
+        self.freefall = freefall::State::default();
         self.receipt = None;
         self.show_evidence = false;
         self.history_query.clear();
@@ -1747,6 +1773,7 @@ impl JamesApp {
                 self.confirm_undo = false;
                 self.floating = floating::Floating::default();
                 self.messages.clear();
+                self.freefall = freefall::State::default();
                 self.receipt = None;
                 self.show_evidence = false;
                 self.history_query.clear();
@@ -2180,12 +2207,18 @@ impl JamesApp {
         true
     }
     fn capture(&mut self, ctx: &egui::Context) {
+        self.capture_then(ctx, None);
+    }
+    /// Only a separate, explicit handoff may take a new primary-screen
+    /// capture for an action. Carry the goal with this one job, never a flag
+    /// that could survive a cancelled capture and affect the next one.
+    fn capture_then(&mut self, ctx: &egui::Context, plan: Option<String>) {
         if self.busy() {
             return;
         }
         // Resolve the chosen monitor: its id for the helper, and whether it is
         // the primary one (reviewed clicks can target only that).
-        let (display, primary) = match self.chosen_display() {
+        let (display, primary) = match self.chosen_display().filter(|_| plan.is_none()) {
             Some(d) => (Some(d.id.clone()), d.primary),
             None => (None, true),
         };
@@ -2199,15 +2232,13 @@ impl JamesApp {
         self.launch(
             "Capturing the screen after a 3-second delay...",
             move |job| {
-                for _ in 0..30 {
-                    if job.cancel.is_cancelled() {
-                        return WorkerResult::Screen(Err("Capture cancelled".into()));
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
+                if let Err(error) = job.wait_for_screen() {
+                    return WorkerResult::Screen(Err(error), None);
                 }
                 WorkerResult::Screen(
                     james_platform::capture_screen(display.as_deref(), &job.cancel)
                         .map_err(|e| e.to_string()),
+                    plan,
                 )
             },
         );
@@ -2524,7 +2555,10 @@ impl JamesApp {
         ctx.request_repaint();
     }
     fn finish(&mut self, ctx: &egui::Context, worker: &Worker, result: WorkerResult) {
-        if matches!(&result, WorkerResult::Screen(_)) {
+        if matches!(
+            &result,
+            WorkerResult::Screen(..) | WorkerResult::Freefall(freefall::Read::Frame, _)
+        ) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
@@ -2543,6 +2577,8 @@ impl JamesApp {
             }
             self.info(if kept {
                 "Stopped. James closed the connection; the part that arrived is kept and marked incomplete."
+            } else if matches!(result, WorkerResult::Freefall(..)) {
+                "Stopped reading Freefall. Its own capture may continue."
             } else if matches!(result, WorkerResult::ExternalDelivered(_)) {
                 "Stopped. Check the destination; some text may already have been inserted."
             } else if matches!(result, WorkerResult::FileCreated(..)) {
@@ -2591,6 +2627,11 @@ impl JamesApp {
                 self.fail(error);
             }
             WorkerResult::FileProposal(Err(error)) => self.fail(error),
+            WorkerResult::Freefall(_, Ok(snapshot)) => {
+                self.freefall.show(ctx, snapshot);
+                self.info("Freefall preview ready in Screen context. Nothing was attached.");
+            }
+            WorkerResult::Freefall(_, Err(error)) => self.fail(error),
             WorkerResult::SelectionLoaded(Ok(items)) => {
                 let count = items.len();
                 match attachments::Selection::from_parts(items) {
@@ -2707,7 +2748,7 @@ impl JamesApp {
                     pending.review_note = note;
                 }
             }
-            WorkerResult::Screen(Ok(capture)) => {
+            WorkerResult::Screen(Ok(capture), plan) => {
                 match image::load_from_memory_with_format(&capture.png, image::ImageFormat::Png) {
                     Ok(image) => {
                         let image = image.to_rgba8();
@@ -2742,7 +2783,16 @@ impl JamesApp {
                                 "Screen captured in memory. Review it before attaching it to a question.{shows_james}"
                             ));
                         }
-                        if std::mem::take(&mut self.guide_after_capture) {
+                        if let Some(goal) = plan {
+                            self.guide_after_capture = false;
+                            if self.screen.as_ref().is_some_and(|s| s.from_primary && s.capture.james_hidden == Some(true)) {
+                                let draft = std::mem::replace(&mut self.draft, goal);
+                                self.send(Ask::Plan);
+                                self.draft = draft;
+                            } else {
+                                self.fail("Could not confirm James was hidden on the primary screen. No action requested.");
+                            }
+                        } else if std::mem::take(&mut self.guide_after_capture) {
                             self.send(Ask::Guide);
                         }
                     }
@@ -2826,7 +2876,7 @@ impl JamesApp {
                 ));
             }
             WorkerResult::Chat(Err(e), _)
-            | WorkerResult::Screen(Err(e))
+            | WorkerResult::Screen(Err(e), _)
             | WorkerResult::Dictation(Err(e))
             | WorkerResult::Speech(Err(e)) => {
                 self.setup_capture = false;
@@ -3013,6 +3063,12 @@ impl JamesApp {
             self.save_session();
         }
         if self.summon.as_ref().is_some_and(|s| s.take_pressed()) {
+            if let Some(live) = &mut self.freefall.live {
+                live.stop = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                return;
+            }
             if self.scheduled.is_some() {
                 self.stop();
                 self.info("Action countdown cancelled when you summoned James.");
@@ -3090,6 +3146,12 @@ impl JamesApp {
         }
         if !self.setup_done() || !self.listening.is_ready() {
             self.tell(Tone::Warn, "Voice shortcut unavailable while James is busy, setup is incomplete, or listening is unavailable.");
+            return;
+        }
+        if let Some(live) = &mut self.freefall.live {
+            live.dictate = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
             return;
         }
         // Talking over playback: the Talk chord interrupts James mid-sentence
@@ -3402,6 +3464,9 @@ impl JamesApp {
                 } else {
                     "This clears the current messages, unsent draft, screenshot, attachments and any unapproved action proposal. Previous conversations in History stay. Copy this conversation first if you want to keep it."
                 });
+                if self.freefall.has_context() {
+                    ui.label("The Freefall token and preview will also be cleared.");
+                }
                 ui.horizontal(|ui| {
                     let label = match self.conversation_change.as_deref() {
                         Some("") => "Start new conversation",
@@ -3463,6 +3528,10 @@ impl JamesApp {
                 self.applied = Some(self.prefs.clone());
                 self.save_session();
             }
+        }
+        if self.freefall.live.is_some() {
+            freefall::live::view(self, ctx);
+            return;
         }
         self.receive(ctx);
         self.poll_info();

@@ -7,6 +7,73 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Freefall live guide (2026-12-16)
+
+Development build following James `a8c4852`, with Freefall
+[`9f629e4`](https://github.com/walidboulanouar/freefall/tree/9f629e494186bab87a19731037c3d03981a15d91).
+This is a functional check on a virtual display, with no release or readiness change.
+
+**Native test.** A synthetic desktop window compared 220 Hz and 440 Hz
+at different levels. James ran alongside it on Xvfb. Freefall captured the
+virtual display via MSS. As in the import check below, the harness supplied
+the Freefall session directly to the HTTP MCP server. It bypassed the stock
+Unix control socket, which this environment blocks.
+
+The local vision server used llama.cpp from the `llama-cpp-python` 0.3.38
+source distribution with four CPU threads, temperature zero, seed zero and
+[SmolVLM-500M-Instruct Q8_0 and Q8_0 projector](https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF/tree/72e986006ef53e37cdd3f6d4241c90b0f01df376).
+The model files matched their published SHA-256 digests.
+
+| Observation | Result | Server processing time |
+| --- | --- | --- |
+| Asked “What does this button say?” over the wider app view | **Miss.** The model described the heading and instructions. | 3.21 s |
+| Dragged over the button in James | [Correctly read “Match levels”](assets/freefall-live.png). | 2.30 s |
+| Changed the level in the test app by hand | [The guide updated to “Run comparison”](assets/freefall-live-next.png) with no new question. | 2.56 s |
+| Restored the original area | Read “Run comparison” again. | 2.16 s |
+
+These four single observations use the server's reported total times.
+They exclude capture, polling and UI delay. They cannot establish a speed
+or accuracy comparison. The small model supplied no usable pointing
+coordinates in this sequence. A scripted model verified ring placement
+and updating the pictured target. An earlier window test exposed a stale
+setup frame. The guide now discards a baseline observation before sharing.
+
+**Automated checks.** Linux x86-64 with Rust 1.100.1 passed formatting,
+strict workspace Clippy and 488 tests with four opt-in tests skipped.
+The [separate upstream test](FREEFALL.md#development-and-verification)
+passed with real FastMCP, synthetic changing images and a scripted model.
+It verified 40 × 20 and 20 × 10 crops, restoring the area, withholding
+an unsent goal, pause, resume and stop. Other tests covered a late
+stream after redirect, unchanged frames, invalid geometry, time limits,
+simulated speech and a synthetic Windows capture that still required
+review. Rust 1.88 checked the desktop. Strict Clippy also passed for
+`x86_64-pc-windows-msvc` and `aarch64-apple-darwin` from Linux.
+
+The three other opt-in tests also passed separately. Both native capture
+checks ran on a fresh, empty Xvfb display. The llama.cpp setup, restart
+and cancellation check initially stopped on one whitespace byte. James
+correctly discards blank partial replies, so the test now waits for the
+first nonblank text. It then passed three consecutive runs against the
+same SmolVLM model. The checks for an incomplete receipt and labeled
+partial reply are unchanged.
+
+Physical microphone and shortcut use, packaged Freefall, native macOS
+and Windows execution and actual Windows input remain unverified.
+
+## Freefall task and frame import (2026-12-16)
+
+Development source based on James `2f14038`, using Freefall
+[`9f629e4`](https://github.com/walidboulanouar/freefall/tree/9f629e494186bab87a19731037c3d03981a15d91).
+No release or change in readiness rating.
+
+| Check | Linux x86-64 result |
+| --- | --- |
+| Workspace | Rust 1.100.1 passed formatting, strict Clippy and 481 tests. Four opt-in tests were skipped by default. The Freefall test passed separately. The live llama-server and two host desktop capture tests stayed skipped. |
+| Minimum versions | Rust 1.85 passed 24 loopback tests and strict Clippy. Rust 1.88 checked the desktop, platform and gate with all targets. |
+| [Upstream fixture](FREEFALL.md#development-and-verification) | Freefall's stateless Python MCP server with SDK 1.30.0 received a task read followed by an observation. James displayed the synthetic task and JPEG. Only after selection and Send did the scripted model receive one image and one numbered task source. The second task and test credential were absent. |
+| Native window | In an isolated Xvfb display, Freefall's MSS capturer used explicit test display geometry. A Freefall Session was supplied directly to its MCP server. James read sample tasks and a captured image of the plate experiment, enlarged it for inspection and staged the selected pair. [Window capture](assets/freefall-review.png). |
+| Limits | The stock Freefall launcher started but its control channel returned an OS permission error in this environment, which prohibits Unix sockets. The session fixture tested the HTTP connection separately. A packaged Freefall app, automatic display selection, physical window switching, real model answers, Windows and macOS runtime behavior remain unverified for this workflow. |
+
 ## Local connection and recovery checks (2026-12-16)
 
 Development source based on `7afee5b`. The package version remains
