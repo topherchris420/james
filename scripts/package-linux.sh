@@ -44,10 +44,11 @@ notices="${stage}/THIRD-PARTY-NOTICES.txt"
 cargo run --quiet --locked -p james-notices -- --target "${arch}-unknown-linux-gnu" --output "$notices"
 grep -q '^eframe ' "$notices" || { echo "Third-party notices look incomplete." >&2; exit 1; }
 
-# Portable folder.
+# Keep mktemp's outer directory private. Give the archived directories
+# explicit modes so a restrictive build umask cannot lock out other users.
 product="James-${version}-linux-${arch}"
 folder="${stage}/${product}"
-mkdir -p "$folder"
+install -d -m 0755 "$folder"
 install -m 0755 "$binary" "${folder}/james"
 install -m 0755 installer/linux/install.sh "${folder}/install.sh"
 install -m 0644 installer/linux/james.desktop installer/linux/README.txt LICENSE "$notices" "${folder}/"
@@ -65,7 +66,7 @@ install -D -m 0644 installer/linux/james.desktop "${package}/usr/share/applicati
 install -D -m 0644 installer/james-512.png "${package}/usr/share/icons/hicolor/512x512/apps/james.png"
 install -D -m 0644 crates/james-desktop/assets/james-256.png "${package}/usr/share/icons/hicolor/256x256/apps/james.png"
 install -D -m 0644 installer/linux/com.vers3dynamics.james.metainfo.xml "${package}/usr/share/metainfo/com.vers3dynamics.james.metainfo.xml"
-mkdir -p "${package}/usr/share/doc/james"
+install -d -m 0755 "${package}/usr/share/doc/james"
 install -m 0644 "$notices" "${package}/usr/share/doc/james/THIRD-PARTY-NOTICES.txt"
 # A Debian changelog entry pointing at the full release notes.
 release_date="$(date -u -R -d "@${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}")"
@@ -89,7 +90,7 @@ chmod 0644 "${package}/usr/share/doc/james/changelog.gz"
 } > "${package}/usr/share/doc/james/copyright"
 chmod 0644 "${package}/usr/share/doc/james/copyright"
 installed_kib="$(du -sk --exclude=DEBIAN "$package" | cut -f1)"
-mkdir -p "${package}/DEBIAN"
+install -d -m 0755 "${package}/DEBIAN"
 cat > "${package}/DEBIAN/control" <<CONTROL
 Package: james
 Version: ${deb_version}
@@ -108,6 +109,7 @@ Description: desktop AI companion that asks before it touches anything
  remote model. James captures the screen on request and uses local
  tools for speech on Linux.
 CONTROL
+chmod 0644 "${package}/DEBIAN/control"
 deb="${dist}/james_${version}_${deb_arch}.deb"
 dpkg-deb --root-owner-group --build "$package" "$deb" >/dev/null
 
