@@ -7,6 +7,59 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## First conversation (2026-12-17)
+
+Development build [`b762451`](https://github.com/topherchris420/james/commit/b7624511edcf39908c061b77db347cb11966b3fb).
+The automated run used Debian 13 x86-64, Rust 1.100.1 and locked dependencies.
+The native app ran in a virtual X11 desktop with isolated `JAMES_DATA_DIR`
+profiles and fictional documents. The repeat run used a development copy
+with a temporary shortcut to record the application window locally.
+
+| Check | Observation |
+| --- | --- |
+| First launch | Followed the llama.cpp guide and used a nonstandard port. An early build switched back to LM Studio in the port editor. After the fix, the editor kept llama.cpp, discovered Qwen and reported that it could not read images. |
+| Review the sample | The preview showed port 18080, the chosen model, both observations, four prepared messages and 1,517 text bytes. The example remained editable until submission. |
+| Inspect the answer | The server reported 8.31 seconds of processing on the repeat run. Qwen copied both lines, gave no requested source IDs and missed the change in volume. James kept the warning, showed two exact matches and attached line 1 to an unsent follow-up. |
+| Restart and Stop | The opt-in `live_llama_setup_chat_and_restart` GUI test passed. It checked discovery, greeting isolation, a streamed reply, restored history and stopping another reply. The server logged cancellation. |
+| Provider errors | The command-line probe classified image rejection as `NoImages` and an oversized request as `ContextFull`. A subsequent text question completed. |
+| Freefall | `python scripts/test-freefall.py` passed with [Freefall `9f629e4`](https://github.com/walidboulanouar/freefall/tree/9f629e494186bab87a19731037c3d03981a15d91) and its pinned Python dependencies. It used synthetic tasks, images and a scripted model. |
+
+**Reproduction.** The local server used [llama.cpp b13403](https://github.com/ggml-org/llama.cpp/releases/tag/b13403)
+(`llama-b13403-bin-ubuntu-x64.tar.gz`, SHA-256
+`cf98167529466d70122dde5f6591a5805549026af9db1ed5c07a753a60ba0f85`)
+and [Qwen2.5 0.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf)
+(SHA-256 `74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db`).
+Run the server in one terminal and the GUI test in a second terminal.
+
+```sh
+llama-server --model qwen2.5-0.5b-instruct-q4_k_m.gguf --alias Qwen2.5-0.5B-Instruct \
+  --host 127.0.0.1 --port 18080 --offline --no-webui --cors-origins localhost \
+  --ctx-size 8192 --parallel 1 --threads 2 --threads-batch 2 --threads-http 2 --temp 0 --seed 42
+
+JAMES_TEST_LLAMA_PORT=18080 JAMES_TEST_LLAMA_MODEL=Qwen2.5-0.5B-Instruct \
+  cargo test --locked -p james-desktop live_llama_setup_chat_and_restart -- --ignored
+```
+
+**Checks.** The [workspace commands](../README.md#build-from-source) passed.
+The default test count grew from 488 to 512, with zero failures. Of four
+opt-in tests, the two above passed separately. The two screen-capture tests
+were left out. Strict Clippy also passed for Windows x64 MSVC and Apple
+Silicon macOS from Linux. The desktop, platform and gate crates passed the
+Rust 1.88 build check. The [contributor guide](../CONTRIBUTING.md#checks)
+Rust 1.85 command passed 120 tests.
+
+The GUI tests cover stale destinations and images, the history sent on
+retry, invalid or interrupted file drops, searching at 200% zoom and
+preserving an unrelated draft's history choice across a Freefall handoff.
+A Linux run also caught `ETXTBSY` when a Whisper fixture tried to execute a
+newly written file. The revised fixtures passed 30 consecutive platform
+suite runs with 16 test threads.
+
+This run establishes behavior on the tested setup. It leaves native Windows
+and macOS use, physical installation, screen readers, independent security
+review, first-time user outcomes and matched product comparisons open.
+The [release assessment](END_USER_READINESS.md) is unchanged.
+
 ## Freefall live guide (2026-12-16)
 
 Development build following James `a8c4852`, with Freefall

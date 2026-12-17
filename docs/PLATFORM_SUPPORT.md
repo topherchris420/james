@@ -21,6 +21,12 @@ session, microphone or screen reader.
 
 ## Capability matrix
 
+The [development build on December 17](VALIDATION.md#first-conversation-2026-12-17)
+ran on a virtual Linux desktop with llama.cpp b13403 serving Qwen2.5 0.5B.
+It exercised custom-port setup, review before sending and follow-up on an
+uncited answer. Batch file drops and in-chat Find have headless GUI coverage.
+The Windows and macOS checks for these changes were cross-target Clippy checks.
+
 [Freefall live guide](VALIDATION.md#freefall-live-guide-2026-12-16) ran on
 Linux with Xvfb, a Freefall session and a local vision model. Windows and
 macOS have cross-target checks. Physical microphone use, the Windows
@@ -41,7 +47,7 @@ see [Request evidence](REQUEST_EVIDENCE.md) for exact limits.
 | --- | --- | --- | --- |
 | Package builds (installer/portable, universal app, .deb/archive) | Auto (CI builds the installer and portable `.exe`) | Auto (CI builds both slices, assembles and ad-hoc signs `James.app`, runs `--version` on arm64) | Real (container): `.deb` built on 22.04 in CI and installed there; installed, upgraded from 0.3.0 and removed on 24.04 |
 | Install, first launch, upgrade, uninstall | Impl. Uninstaller asks whether to delete data. Never run by a person | Impl. Never run by a person; Gatekeeper prompt unrecorded | Real (container): apt install, upgrade 0.3.0 → 0.4.0 keeping settings and history, apt remove keeping `~/.james`; archive `install.sh` and `--uninstall` |
-| Guided first-run setup | Auto (GUI tests in CI) | Auto (GUI tests in CI) | Real (container), with Ollama 0.40.3 and llama.cpp b11564 |
+| Guided first-run setup | Auto (GUI tests in CI) | Auto (GUI tests in CI) | Real (container), with Ollama 0.40.3 and llama.cpp b11564 and b13403 |
 | Find my model server, model capabilities, cloud-model warning | Auto | Auto | Real (container) against Ollama and llama.cpp |
 | Chat with streaming, Stop, Ask again | Auto | Auto | Real (container) with Ollama `gemma3:4b`; Stop made Ollama cancel the generation |
 | Markdown replies, themes, high contrast, text size, reduced motion | Auto | Auto | Real (container), dark and light |
@@ -72,7 +78,7 @@ see [Request evidence](REQUEST_EVIDENCE.md) for exact limits.
 | Server | Protocol James uses | Tested with |
 | --- | --- | --- |
 | Ollama | `/api/tags`, `/api/show`, `/api/ps`, `/api/chat` (NDJSON) | **Real:** Ollama built from source tag v0.40.3 (it reports 0.0.0 because a source build has no release stamp), `qwen2.5:0.5b`, `gemma3:4b`, `nomic-embed-text`, `gpt-oss:20b-cloud` |
-| llama.cpp `llama-server` | `/v1/models`, `/props`, `/v1/chat/completions` (SSE) | **Real:** built from tag b11564 with SmolVLM2-500M (vision) and Qwen2.5-1.5B (text) |
+| llama.cpp `llama-server` | `/v1/models`, `/props`, `/v1/chat/completions` (SSE) | **Real:** built from tag b11564 with SmolVLM2-500M (vision) and Qwen2.5-1.5B (text), plus b13403 with Qwen2.5 0.5B (text) |
 | LM Studio | `/v1/models`, `/api/v0/models`, `/v1/chat/completions` | **Fixtures only.** Not run against a real LM Studio |
 | Other OpenAI-compatible servers | `/v1/models`, `/v1/chat/completions` | llama-cpp-python 0.3.36 in an earlier session; fixtures |
 

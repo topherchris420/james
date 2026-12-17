@@ -1,6 +1,8 @@
 # Request evidence and source references
 
-Available in James v0.4.0-preview.4.
+James has shown evidence after a request since v0.4.0-preview.4. The
+development build also lets you [review a draft](#review-before-sending)
+and [inspect uncited matches](#when-a-model-copies-a-line).
 
 Open **Add context** beside **Send** to attach a text file, an extractable PDF,
 or selected workspace files. The composer shows what goes with the question
@@ -16,6 +18,60 @@ shown once, to bound work on untrusted model output. An answer with no
 recognized references in that scan says so. A reference that locates real lines does
 **not** establish that those lines support the claim, that the document is true,
 or that the model has cited every factual claim. Check the text yourself.
+
+## Review before sending
+
+**Development build only.** Write a question and choose **Review** beside
+**Send**, or **Tools → Review** in a narrow window. Opening the review makes
+no model request. The previous answer's evidence stays available.
+
+1. Check the model, server type and local port. James flags known remote
+   models and warns if automatic playback could send the reply to Google
+   Cloud speech. The server itself decides where inference runs.
+2. Inspect the document lines, selected image or screenshot area and any
+   shared Lab context. Expand **Prepared text** to read the instructions,
+   context, earlier messages and question in order. The byte count covers
+   message text. The provider can combine instructions and process images.
+3. To ask without earlier turns, clear **Include earlier messages**. This
+   keeps your conversation on screen. **Back to draft** and Esc keep this
+   choice for the draft. Choose **Include again** to reverse it.
+4. Select **Send this request**. James checks the prepared inputs again.
+   If the model, shared context or other reviewed details changed, it stops
+   and asks you to review again. **Send** in the composer and Ctrl+Enter
+   (⌘ Return on Mac) still send a draft directly.
+
+**Ask again** can use at most the number of earlier messages included with
+the original question. Without its in-memory record, including after a
+restart, retry uses no earlier messages. Files and screenshots need to be
+reattached to a new question. New questions and spoken turns can use recent
+history again. An enabled Lab connection can still share current context.
+Excluding history from one request leaves your storage preference unchanged.
+
+## When a model copies a line
+
+**Development build only.** In the [plate experiment](GETTING_STARTED.md#try-the-plate-experiment),
+Qwen repeated both lines without the requested references. It missed that
+pitch and volume changed together. Open **Exact text matches** under **Check
+the sources** and read the two lines. Use **Attach matching line** to ask a
+follow-up about one of them.
+
+| Source location | Text also present in the reply |
+| --- | --- |
+| S1, line 1 | Trial A: 220 Hz, soft. Sand formed a simple pattern. |
+| S1, line 2 | Trial B: 440 Hz, loud. Sand formed a more intricate pattern. |
+
+Try asking “What would you need to hold constant to isolate pitch?” Include
+both observations if you have excluded earlier messages. [Test conditions
+and results](VALIDATION.md#first-conversation-2026-12-17).
+
+A match tells you which words also appear in the reply. It cannot show
+why the model used them or whether the conclusion follows. The warning
+stays visible and matches are excluded from exported citation results.
+When the reference scan finds no references, James looks for up to four
+whole lines, case sensitive after trimming outside whitespace. It checks
+the first 512 eligible lines across the supplied sources. A line must have
+at least 24 characters and fit within the answer's byte length. Paraphrases
+and short lines can still be checked manually with **Read**.
 
 ## Follow up on a passage
 
@@ -69,7 +125,7 @@ It is not a signed attestation or a benchmark of model accuracy.
 
 Only the latest chat request has a record. It is held in process memory and is
 never added to `session.json`, archived conversations or crash reporting by this
-feature. It is replaced by the next successfully prepared chat request and
+feature. It is replaced when James dispatches the next chat request and
 cleared by a new guidance/action-proposal request, conversation change, deleting
 all data, **Forget request evidence**, or exit. A rejected preflight leaves the
 previous record intact. There is no secure-memory-erasure guarantee.
@@ -103,6 +159,10 @@ prepared request text to stay below the transport limit) and the record reports 
 were omitted.
 
 ## Find earlier work
+
+In the development build, **Find** (Ctrl+F or ⌘F) searches the open
+conversation for a phrase. Enter and Shift+Enter move through matching
+messages. The query clears when you change conversations.
 
 Open **History** and type in **Search conversation history**. Search runs only
 against retained titles and messages on this computer. It is case-insensitive,

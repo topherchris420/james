@@ -46,7 +46,7 @@ Explore with a model of your choosing, influence the inquiry by selecting which 
 
 | A little help with… | What James brings |
 | --- | --- |
-| **Thinking things through** | Stream answers from your chosen model. Stop a reply, ask again, copy the conversation, or search retained chat history locally. |
+| **Thinking things through** | Stream answers from your chosen model. Stop a reply, ask again, copy the conversation, or search retained chat history locally. In the development build, press Ctrl+F or ⌘F to find a message in the current conversation. |
 | **What is on your screen** | Capture on request, inspect the preview, select a region, and ask a vision-capable model. **Guide me** offers numbered instructions and a checklist you control. |
 | **The files in front of you** | Attach text, extractable PDFs, and supported images. Review up to eight files before sending; inspect line references in document answers. Scanned PDFs need OCR outside James. |
 | **Live screen guidance** *(development build)* | [Start a Freefall live guide](docs/FREEFALL.md#live-guide). Choose an area, type or dictate a goal and get a hint as the app changes. Drag over a detail to help the model read it. Pause or change direction mid-answer. |
@@ -80,7 +80,11 @@ Explore with a model of your choosing, influence the inquiry by selecting which 
 <img src="docs/assets/marketing/james-inspect.webp" alt="Ask. Inspect. Decide. A closer look at every answer. Concept artwork of three translucent glass document layers on graphite." width="1200" />
 </p>
 
-An answer is more useful when you can see what went into it.
+**Try it with two versions of the same document** *(development build)*. Drop both files into a blank conversation and choose **Compare sources**. Open **Review** to check the model, source lines and prepared messages. You can leave earlier messages out of a follow-up and still keep the conversation on screen. [Walk through the controls](docs/GETTING_STARTED.md#compare-two-documents).
+
+[Connect your model](docs/GETTING_STARTED.md#if-you-built-the-latest-source) · [See what Review includes](docs/REQUEST_EVIDENCE.md#review-before-sending) · [Read the Linux test results](docs/VALIDATION.md#first-conversation-2026-12-17)
+
+In the [sample experiment](docs/REQUEST_EVIDENCE.md#when-a-model-copies-a-line), a small local model repeated both observations but missed a crucial detail. The louder note was also higher. Check the lines before accepting the explanation.
 
 - **Bring the source.** Attach a document or preview selected workspace text files. James supplies line-numbered text and asks the model to cite it.
 - **Check the reference.** Expand **Check the sources** to read the supplied lines. Missing or invalid references are flagged. A valid location does not prove the claim is supported or true.
@@ -216,6 +220,9 @@ git clone https://github.com/topherchris420/james.git
 cd james
 cargo run -p james-desktop --release --locked
 ```
+
+These commands build the default branch. To try a feature branch, add
+`--branch <branch-name>` to the clone command before the repository URL.
 
 Run the checks used by the project:
 

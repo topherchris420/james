@@ -43,7 +43,8 @@ leaves your chat history and setup progress alone.
 After setup, open an empty conversation and choose **Load sample question**.
 In a small window, use **Add context** and **Try the plate experiment**.
 Start with a blank draft and no other selected context. Inspect
-`plate-notes.txt`, edit the question if you like, then choose **Send**.
+`plate-notes.txt`, edit the question if you like, then choose **Review**.
+Open **S1** to read both observations. Choose **Send this request** when ready.
 The usual model privacy and history settings apply. A model may miss the
 change in volume or cite nothing. Under **Check the sources**, open **Read S1**
 to see the original lines or **Compare with the film** to reveal the scripted
@@ -158,8 +159,14 @@ progress is saved after each one, so you can close James and come back.
 
 ### If you built the latest source
 
-These controls are new since the preview.7 download. The screenshots below
-show an earlier version.
+The following controls are new since the preview.7 download.
+
+- Want to look around before setting up a server? Choose **Try without a
+  model** for the [plate experiment](#try-the-plate-experiment).
+- Choose **Get started** for instructions specific to **LM Studio**, **Ollama**
+  or **llama.cpp**. When you choose **My model app is running**, James checks
+  that app's usual port. For an OpenAI-compatible server on this computer,
+  choose **Other server** to go straight to port setup.
 
 - If your model app is already running, choose **Find a running model**.
   James checks model lists on this computer without sending a chat message.
@@ -213,7 +220,41 @@ setup again from **Settings → Help, updates and about**.
 
 ## 4. Things to try
 
-**A first investigation:** Ask a question using your chosen model, inspect the source or screen context you explicitly shared, then decide whether the answer deserves a follow-up or a correction. James helps you explore; it does not establish that an answer is true. You retain control of context, storage, and any computer input.
+### Compare two documents
+
+**Development build only.** Try two versions of a meeting plan. In the
+first, write “We meet in room 402 on Friday at 11.” In the second, change
+the room to 407 and leave the day and time alone. Save each as a text file.
+
+1. Open a blank conversation and drop both files onto James together.
+   Click a file name to inspect the copy James loaded. Use the numbered
+   buttons to switch files, **Remove** to drop one, or **Done** to return.
+2. Choose **Compare sources** and edit the draft. Try “Which detail changed?
+   Quote each version and cite the lines.” Open **Review** beside **Send**
+   (under **Tools** in a narrow window). Check the model and expand each
+   source. **Prepared text** shows the instructions and messages in order.
+3. Choose **Send this request**. Under **Check the sources**, look for the
+   two different rooms. Open a reference to check the source line. If the
+   model missed it, expand **Read** and attach that passage to a follow-up.
+
+When you ask a follow-up, clear **Include earlier messages** in Review to
+keep the earlier conversation out of that question. Reattach any source you
+want the model to use. [How review and retries work](REQUEST_EVIDENCE.md#review-before-sending).
+
+You can drop up to eight files per question. If any file fails, the whole
+drop is rejected and your previous selection stays in place. Use UTF-8 text,
+PDFs with extractable text, PNG, JPEG or WebP. Each file must be at most
+16 MiB. Extracted text is limited to 24 KiB per file and 96 KiB total.
+Prepared images share a 16 MiB limit. A model with a small context window
+may need shorter documents.
+
+### Conversation and desktop tools
+
+- **Find a message** *(development build)*. In the conversation, choose
+  **Find** or press Ctrl+F (⌘F on Mac). James ignores case and counts
+  matching messages. Enter moves to the next match and Shift+Enter goes
+  back. Ctrl+L (⌘L) returns to the draft. **History** also shows snippets
+  around matches in saved conversations.
 
 - **Keep a timer on your desk** *(preview.6)*. Choose **Octopus** in the toolbar
   or the compact **Pages** menu. Set the minutes and choose **Start timer**.
@@ -354,15 +395,16 @@ data…** removes it too.
 
 ## Your data and privacy
 
-- **Everything you say to James goes only to the model app on this computer.**
-  James has no way to connect anywhere else. The model app has its own
-  settings: LM Studio and Ollama run models on your computer unless you choose
-  a cloud model, which James labels.
+- **Check your model app's settings.** James connects to a server on this
+  computer. That server can forward requests elsewhere. James warns you when
+  the server reports a remote model. A missing warning cannot guarantee local
+  processing. If you enable Google Cloud speech on Windows or Mac, text you
+  choose to play aloud goes to Google. This can include quotes from files.
 - **Your conversations and settings** are saved in one folder, so they're there
   next time: `%LOCALAPPDATA%\Vers3Dynamics\James` on Windows, `~/.james` on Mac
-  and Linux. Only your user account can read it (on Mac and Linux James makes
-  sure of that). The files are **not encrypted**; turn on BitLocker, FileVault
-  or disk encryption to protect them if your computer is lost.
+  and Linux. James sets owner-only permissions on Mac and Linux. On Windows it
+  uses the folder's existing permissions. The files are **not encrypted**.
+  Turn on BitLocker, FileVault or disk encryption to protect them if your computer is lost.
   James keeps up to 80 recent messages within a 512 KiB text budget. Messages
   over 32 KiB are shortened with a visible note. Copy a conversation before
   it reaches these limits if you want to keep every message.
@@ -380,8 +422,7 @@ data…** removes it too.
 - **Microphone audio** is used only while you use Talk or Dictate and is deleted
   straight after it is turned into text.
 - **Crash reports** are saved only on your computer and never sent anywhere.
-- **Updates:** James never checks for updates by itself, because it never
-  connects to the internet. **Settings → See the newest release** opens the
+- **Updates** are manual. **Settings → See the newest release** opens the
   releases page in your browser.
 
 The [security notes](../SECURITY.md) go into more detail.
