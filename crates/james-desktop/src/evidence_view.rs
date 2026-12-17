@@ -33,6 +33,20 @@ pub fn answer(app: &mut JamesApp, ui: &mut egui::Ui, index: usize) {
                 ui.visuals().warn_fg_color,
                 "No source references found in the inspected text. Compare the answer with the original lines below.",
             );
+            if !receipt.copied.is_empty() {
+                ui.label(RichText::new("Exact text matches").strong());
+                ui.small("James found these lines in the reply. The model gave no citation for them. Check whether they support its conclusion.");
+                for &(index, line) in &receipt.copied {
+                    let source = &receipt.sources[index];
+                    egui::CollapsingHeader::new(format!("{} · {} · Line {line}", source.id, source.name))
+                        .id_salt(("copied-line", receipt.question_index, index, line))
+                        .show(ui, |ui| {
+                            if lines(ui, source, line, line, busy, "Attach matching line") {
+                                selected = Some((source, line, line));
+                            }
+                        });
+                }
+            }
         } else {
             let unresolved = references.iter().filter(|r| r.source.is_none()).count();
             egui::CollapsingHeader::new(format!(

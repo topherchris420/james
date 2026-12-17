@@ -174,6 +174,7 @@ fn guide_screenshot(
 
 fn message_ui(app: &mut JamesApp, ui: &mut egui::Ui, index: usize, last_answer: bool) {
     let busy = app.busy();
+    let selected = app.find.selected() == Some(index);
     let message = &app.messages[index];
     let user = message.role == "user";
     let accent = theme::accent(ui);
@@ -190,14 +191,16 @@ fn message_ui(app: &mut JamesApp, ui: &mut egui::Ui, index: usize, last_answer: 
     let mut read = false;
     let mut visibility_changed = false;
     let mut check_step = false;
-    frame.show(ui, |ui| {
+    let shown = frame.show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new(if user { "You" } else { "James" })
-                    .strong()
-                    .color(accent),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let speaker = match (user, selected) {
+                (true, true) => "You · match",
+                (false, true) => "James · match",
+                (true, false) => "You",
+                (false, false) => "James",
+            };
+            ui.label(RichText::new(speaker).strong().color(accent));
+            let mut actions = |ui: &mut egui::Ui| {
                 copy = ui
                     .small_button("Copy")
                     .on_hover_text("Copy this message")
@@ -205,7 +208,7 @@ fn message_ui(app: &mut JamesApp, ui: &mut egui::Ui, index: usize, last_answer: 
                 if !user && last_answer {
                     again = ui
                         .add_enabled(!busy, egui::Button::new("Ask again").small())
-                        .on_hover_text("Send your last question again and replace this answer. Files and screenshots are excluded. Ongoing Lab sharing still applies.")
+                        .on_hover_text("Send your last question again and replace this answer. No files or screenshots. Earlier messages require the original request evidence. Ongoing Lab sharing still applies.")
                         .clicked();
                 }
                 if !user {
@@ -213,8 +216,27 @@ fn message_ui(app: &mut JamesApp, ui: &mut egui::Ui, index: usize, last_answer: 
                         .add_enabled(!busy, egui::Button::new("Read aloud").small())
                         .clicked();
                 }
+                copy || again || read
+            };
+            let compact = !user && ui.available_width() < 226.0;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if compact {
+                    let menu = ui.menu_button("…", |ui| {
+                        if actions(ui) {
+                            ui.close_menu();
+                        }
+                    });
+                    menu.response.on_hover_text("Message actions").widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Message actions")
+                    });
+                } else {
+                    actions(ui);
+                }
             });
         });
+        if selected && let Some(excerpt) = app.find.excerpt(message) {
+            crate::find::show_excerpt(ui, &excerpt);
+        }
         if user {
             ui.label(&message.content);
         } else {
@@ -229,6 +251,17 @@ fn message_ui(app: &mut JamesApp, ui: &mut egui::Ui, index: usize, last_answer: 
             }
         }
     });
+    if selected {
+        ui.painter().rect_stroke(
+            shown.response.rect,
+            6,
+            egui::Stroke::new(2.0_f32, accent),
+            egui::StrokeKind::Inside,
+        );
+        if app.find.take_jump() {
+            shown.response.scroll_to_me(Some(egui::Align::TOP));
+        }
+    }
     if visibility_changed {
         app.sync_guide_visibility();
     }
@@ -297,8 +330,14 @@ pub fn transcript(messages: &[ChatMessage]) -> String {
 /// even after a long reply.
 pub fn header(app: &mut JamesApp, ui: &mut egui::Ui) {
     let narrow = app.uses_compact_menus(ui.ctx());
+    if narrow && ui.ctx().screen_rect().height() < 310.0 {
+        ui.spacing_mut().item_spacing.y = 3.0;
+    }
     ui.horizontal_wrapped(|ui| {
-        if !narrow {
+        if app.narrow_workspace(ui.ctx()) {
+            ui.spacing_mut().button_padding.x = 5.0;
+            ui.spacing_mut().item_spacing.x = 4.0;
+        } else if !narrow {
             ui.heading("Conversation");
         }
         if ui
@@ -314,7 +353,7 @@ pub fn header(app: &mut JamesApp, ui: &mut egui::Ui) {
             conversation_actions(app, ui);
         }
     });
-    if !narrow {
+    if !narrow && !app.narrow_workspace(ui.ctx()) {
         model_facts(app, ui);
     }
     if !app.keep_history {
@@ -324,6 +363,14 @@ pub fn header(app: &mut JamesApp, ui: &mut egui::Ui) {
 }
 
 fn conversation_actions(app: &mut JamesApp, ui: &mut egui::Ui) {
+    if ui
+        .add_enabled(!app.messages.is_empty(), egui::Button::new("Find"))
+        .on_hover_text("Find text in this conversation (Ctrl+F, or ⌘F on Mac)")
+        .clicked()
+    {
+        app.find.open();
+        ui.close_menu();
+    }
     if ui
         .add_enabled(
             !app.busy() && !app.messages.is_empty(),
@@ -363,23 +410,44 @@ pub fn history(app: &mut JamesApp, ctx: &egui::Context) {
     let mut open = true;
     let mut resume = None;
     let mut remove = None;
-    egui::Window::new("Conversation history")
+    let window = ctx.screen_rect().size();
+    let small = window.x < 470.0 || window.y < 520.0;
+    let title = if window.x < 300.0 {
+        "Chats"
+    } else {
+        "Conversation history"
+    };
+    egui::Window::new(title)
+        .id(egui::Id::new("Conversation history"))
         .open(&mut open)
         .default_width(440.0)
+        .max_size((window - egui::vec2(28.0, 56.0)).max(egui::vec2(120.0, 100.0)))
+        .vscroll(small)
         .show(ctx, |ui| {
-            ui.label(if app.keep_history {
-                "Previous conversations saved on this computer."
+            if small {
+                ui.small(if app.keep_history { "Saved on this computer" } else { "In memory until James closes" });
             } else {
-                "History is kept in memory until James closes."
-            });
-            ui.small("Up to 20 previous conversations within the shared history limit. Screenshots, drafts and approvals are not saved in history.");
+                ui.label(if app.keep_history {
+                    "Previous conversations saved on this computer."
+                } else {
+                    "History is kept in memory until James closes."
+                });
+                ui.small("Up to 20 previous conversations within the shared history limit. Screenshots, drafts and approvals are not saved in history.");
+            }
             ui.horizontal_wrapped(|ui| {
+                let id = egui::Id::new(HISTORY_SEARCH);
+                let focus = !ui.is_sizing_pass() && ui.data_mut(|data| data.remove_temp::<bool>(id.with("focus"))).unwrap_or_default();
+                if focus && app.history_query.is_empty() {
+                    // Undo must not restore a previous conversation's search.
+                    ui.data_mut(|data| data.remove::<egui::text_edit::TextEditState>(id));
+                }
                 let search = ui.add(egui::TextEdit::singleline(&mut app.history_query)
-                    .id(egui::Id::new(HISTORY_SEARCH))
+                    .id(id)
+                    .char_limit(crate::find::QUERY_CHARS)
                     .hint_text("Search saved titles and messages…")
-                    .desired_width(260.0));
+                    .desired_width((ui.available_width() - 8.0).clamp(60.0, 260.0)));
                 search.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search conversation history"));
-                if !ui.is_sizing_pass() && ui.data_mut(|data| data.remove_temp::<bool>(egui::Id::new(HISTORY_SEARCH).with("focus"))).unwrap_or_default() {
+                if focus {
                     search.request_focus();
                 }
                 if !app.history_query.is_empty() && ui.button("Clear search").clicked() {
@@ -399,8 +467,8 @@ pub fn history(app: &mut JamesApp, ctx: &egui::Context) {
                         ui.label(format!("Saved conversation: {}", conversation.title));
                     }
                     ui.label("Delete this saved conversation? This cannot be undone.");
-                    ui.horizontal(|ui| {
-                        if ui.add_enabled(!app.busy(), theme::danger(ui, "Delete saved conversation")).clicked() {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.add_enabled(!app.busy(), theme::danger(ui, "Delete saved conversation").wrap()).clicked() {
                             remove = Some(id);
                         }
                         if ui.button("Keep conversation").clicked() {
@@ -413,7 +481,7 @@ pub fn history(app: &mut JamesApp, ctx: &egui::Context) {
                 ui.add_space(10.0);
                 ui.label("No previous conversations yet. Start a New conversation to keep this one here.");
             }
-            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+            let mut results = |ui: &mut egui::Ui| {
                 if app.has_conversation_context() {
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.label(RichText::new("Current conversation").strong());
@@ -433,23 +501,38 @@ pub fn history(app: &mut JamesApp, ctx: &egui::Context) {
                     if grouped.peek().is_none() { continue; }
                     ui.label(RichText::new(group.label()).strong());
                     for row in grouped {
-                    ui.push_id(&row.id, |ui| {
-                        egui::Frame::group(ui.style()).show(ui, |ui| {
-                            ui.label(RichText::new(&row.title).strong());
-                            ui.small(format!("{} messages · {}", row.message_count, crate::conversations::age_label(row.updated_at, now)));
-                            ui.horizontal(|ui| {
-                                if ui.add_enabled(!app.busy(), egui::Button::new("Open conversation")).clicked() {
-                                    resume = Some(row.id.clone());
+                        ui.push_id(&row.id, |ui| {
+                            egui::Frame::group(ui.style()).show(ui, |ui| {
+                                ui.label(RichText::new(&row.title).strong());
+                                if let Some(excerpt) = &row.excerpt {
+                                    crate::find::show_excerpt(ui, excerpt);
                                 }
-                                if ui.add_enabled(!app.busy(), egui::Button::new("Delete")).clicked() {
-                                    app.history_delete = Some(row.id.clone());
-                                }
+                                ui.small(format!("{} messages · {}", row.message_count, crate::conversations::age_label(row.updated_at, now)));
+                                ui.horizontal_wrapped(|ui| {
+                                    let open = ui.add_enabled(!app.busy(), egui::Button::new("Open conversation").wrap());
+                                    let delete = ui.add_enabled(!app.busy(), egui::Button::new("Delete"));
+                                    for control in [&open, &delete] {
+                                        if control.gained_focus() {
+                                            control.scroll_to_me(None);
+                                        }
+                                    }
+                                    if open.clicked() {
+                                        resume = Some(row.id.clone());
+                                    }
+                                    if delete.clicked() {
+                                        app.history_delete = Some(row.id.clone());
+                                    }
+                                });
                             });
                         });
-                    });
                     }
                 }
-            });
+            };
+            if small {
+                results(ui);
+            } else {
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, results);
+            }
         });
     app.show_history &= open;
     if let Some(id) = remove {
@@ -465,7 +548,11 @@ pub fn history(app: &mut JamesApp, ctx: &egui::Context) {
 }
 
 fn starters(app: &mut JamesApp, ui: &mut egui::Ui) {
-    ui.heading("Ask James");
+    ui.label(
+        RichText::new("Ask James")
+            .strong()
+            .size(if app.compact { 20.0 } else { 26.0 }),
+    );
     if app.model.is_empty() {
         ui.label(
             "Connect a model to get your first reply. Your draft stays here while you choose one.",
@@ -475,7 +562,30 @@ fn starters(app: &mut JamesApp, ui: &mut egui::Ui) {
         }
         return;
     }
-    ui.label("Choose a prompt to edit, or write your own below.");
+    let documents = app.attachment.texts().count()
+        + app
+            .workspace_context
+            .as_ref()
+            .map_or(0, |w| w.files().count());
+    let visual = app.attach_screen || app.attachment.has_images();
+    if documents > 0 || visual {
+        ui.label("Your selection is ready. Choose a question to edit, then review what goes to your model.");
+        let mut prompts = Vec::new();
+        if documents > 1 {
+            prompts.push(("Compare sources", "Compare the attached sources. List agreements, contradictions and gaps. Cite the exact lines from each source for every comparison."));
+        }
+        if documents > 0 {
+            prompts.push(("Summarize with citations", "Summarize the attached material in plain language. Cite the exact lines for each key point and flag anything the sources leave unclear."));
+            prompts.push(("Find action items", "List the actions, owners and deadlines explicitly stated in the attached material. Cite each one and mark missing details as unknown."));
+        }
+        if visual {
+            prompts.push(("Describe the image", "Describe what is visible in the attached image or images. Quote legible labels and flag anything too small or unclear to read."));
+            prompts.push(("What should I try?", "Look at the attached image. Explain what might be happening, then suggest one safe next step I can take and how to check the result."));
+        }
+        prompt_buttons(app, ui, &prompts);
+        return;
+    }
+    ui.label("Write a question below, drop files here or choose a prompt to edit.");
     let everyday = [
         (
             "Explain a topic",
@@ -500,20 +610,30 @@ fn starters(app: &mut JamesApp, ui: &mut egui::Ui) {
                     .strong(),
             );
         }
-        ui.horizontal_wrapped(|ui| {
-            for (label, prompt) in examples {
-                if ui
-                    .add_enabled(app.draft.is_empty(), egui::Button::new(label))
-                    .on_hover_text(prompt)
-                    .on_disabled_hover_text("Your draft is already in the message box.")
-                    .clicked()
-                {
-                    app.draft = prompt.to_owned();
-                    app.focus_composer = true;
-                }
-            }
-        });
+        prompt_buttons(app, ui, &examples);
     }
+}
+
+fn prompt_buttons(app: &mut JamesApp, ui: &mut egui::Ui, examples: &[(&str, &str)]) {
+    ui.horizontal_wrapped(|ui| {
+        if !app.compact {
+            ui.spacing_mut().button_padding = egui::vec2(14.0, 8.0);
+        }
+        for &(label, prompt) in examples {
+            if ui
+                .add_enabled(
+                    app.draft.is_empty() && !app.busy(),
+                    egui::Button::new(label),
+                )
+                .on_hover_text(prompt)
+                .on_disabled_hover_text("Finish your current draft or task first.")
+                .clicked()
+            {
+                app.draft = prompt.to_owned();
+                app.focus_composer = true;
+            }
+        }
+    });
 }
 
 pub fn conversation(app: &mut JamesApp, ui: &mut egui::Ui) {
@@ -533,15 +653,24 @@ pub fn conversation(app: &mut JamesApp, ui: &mut egui::Ui) {
         if app.compact {
             starters(app, ui);
         } else {
-            ui.add_space(20.0);
-            egui::Frame::group(ui.style())
-                .inner_margin(egui::Margin::same(18))
-                .corner_radius(12)
-                .fill(ui.visuals().window_fill)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width().min(760.0));
-                    starters(app, ui);
+            ui.add_space(10.0);
+            let width = ui.available_width().min(754.0);
+            let left = ((ui.available_width() - width) / 2.0).max(0.0);
+            ui.horizontal_top(|ui| {
+                ui.add_space(left);
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    egui::Frame::group(ui.style())
+                        .inner_margin(16)
+                        .corner_radius(12)
+                        .fill(ui.visuals().window_fill)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width().min(720.0));
+                            starters(app, ui);
+                        });
+                    crate::investigation::starter(app, ui);
                 });
+            });
         }
         return;
     }
@@ -590,7 +719,7 @@ pub fn conversation(app: &mut JamesApp, ui: &mut egui::Ui) {
         && app.messages.last().is_some_and(|m| m.role == "user")
         && ui
             .add(egui::Button::new("Try again"))
-            .on_hover_text("Send your last question again")
+            .on_hover_text("Retry without files or screenshots. Earlier messages require the original request evidence. Ongoing Lab sharing still applies.")
             .clicked()
     {
         app.ask_again();
@@ -645,30 +774,41 @@ fn attached_context(app: &mut JamesApp, ui: &mut egui::Ui) {
         });
 }
 
+mod attachment_review;
+
 fn context_items(app: &mut JamesApp, ui: &mut egui::Ui) {
     if !app.attachment.is_empty() {
-        // One button per selected file, like Korso's pending-file rows: each
-        // opens the shared preview, and they are removed one at a time.
-        let files: Vec<String> = app
+        let mut view = None;
+        let labels: Vec<_> = app
             .attachment
             .iter()
-            .map(|file| file.name.clone())
+            .map(|file| attachment_review::short_name(&file.name))
             .collect();
-        for name in files {
-            let short: String = name.chars().take(28).collect();
-            let title = if short.len() < name.len() {
-                format!("{short}…")
+        for (index, file) in app.attachment.iter().enumerate() {
+            // Distinguish equal basenames and names with the same visible prefix.
+            let label = &labels[index];
+            let title = if labels.iter().filter(|name| *name == label).count() > 1 {
+                format!("{label} ({})", index + 1)
             } else {
-                short
+                label.clone()
             };
-            if ui.small_button(title).on_hover_text(&name).clicked() {
-                app.show_attachment = true;
+            if ui
+                .small_button(title)
+                .on_hover_text(format!("Review {}", file.name))
+                .clicked()
+            {
+                view = Some(file.id);
                 ui.close_menu();
             }
+        }
+        if let Some(id) = view {
+            app.attachment.view(id);
+            app.show_attachment = true;
         }
         if ui.small_button("Remove files").clicked() {
             app.attachment = attachments::Selection::default();
             app.attachment_path.clear();
+            app.info("Files removed from your draft.");
         }
     }
     if let Some(snapshot) = &app.workspace_context {
@@ -706,6 +846,23 @@ fn context_items(app: &mut JamesApp, ui: &mut egui::Ui) {
     }
 }
 
+fn guide_button(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, busy: bool) {
+    let sees = app.vision() != Support::No;
+    let image_hint = format!(
+        "“{}” can't read images, according to its server. Choose a vision model, such as Gemma 3, in Settings.",
+        app.model.trim()
+    );
+    if ui
+        .add_enabled(!busy && sees, egui::Button::new("Guide me"))
+        .on_hover_text("James takes one snapshot of your screen and explains what to do next. It never clicks or types for you.")
+        .on_disabled_hover_text(if sees { "Finish the current task first." } else { image_hint.as_str() })
+        .clicked()
+    {
+        app.guide(ctx);
+        ui.close_menu();
+    }
+}
+
 fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, busy: bool) {
     let can_listen = app.listening.is_ready();
     let listen_hint = if can_listen {
@@ -728,20 +885,11 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
         app.info("Conversation ended.");
         ui.close_menu();
     }
-    let sees = app.vision() != Support::No;
-    let image_hint = format!(
-        "“{}” can't read images, according to its server. Choose a vision model, such as Gemma 3, in Settings.",
-        app.model.trim()
-    );
-    if ui
-        .add_enabled(!busy && sees, egui::Button::new("Guide me"))
-        .on_hover_text("James takes one snapshot of your screen and explains what to do next. It never clicks or types for you.")
-        .on_disabled_hover_text(if sees { "Finish the current task first." } else { image_hint.as_str() })
-        .clicked()
-    {
-        app.guide(ctx);
-            ui.close_menu();
+    if !app.narrow_workspace(ctx) {
+        guide_button(app, ui, ctx, busy);
     }
+    let sees = app.vision() != Support::No;
+    let image_hint = "Choose a model that supports images in Settings.";
     let can_act = james_platform::can_control_input();
     let instant = instant_view(app);
     let hover = match &instant {
@@ -767,7 +915,7 @@ fn input_actions(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context, bus
         .on_disabled_hover_text(if !can_act {
             "Computer input is Windows-only for now. Use Guide me instead."
         } else if needs_vision && !sees {
-            image_hint.as_str()
+            image_hint
         } else if app.recovery.needs_check() {
             "Check the last action on Computer control first."
         } else {
@@ -864,15 +1012,30 @@ fn instant_hint(app: &JamesApp, ui: &mut egui::Ui) {
 /// whenever something is running.
 pub fn composer(app: &mut JamesApp, ctx: &egui::Context) {
     egui::TopBottomPanel::bottom("composer").show(ctx, |ui| {
-        ui.add_space(6.0);
+        let tiny = ctx.screen_rect().height() < 310.0;
+        if tiny {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 3.0);
+            ui.spacing_mut().button_padding.x = 5.0;
+        } else {
+            ui.add_space(6.0);
+        }
         let send_keys = if cfg!(target_os = "macos") { "⌘ Return" } else { "Ctrl+Enter" };
-        let narrow = app.uses_compact_menus(ctx);
+        let slim = app.narrow_workspace(ctx);
+        let narrow = app.uses_compact_menus(ctx) || slim;
         let context_count = [!app.attachment.is_empty(), app.workspace_context.is_some(), app.attach_screen, app.lab.include]
             .into_iter().filter(|included| *included).count();
         if !narrow && context_count > 0 {
             attached_context(app, ui);
         }
-        let draft_height = (ctx.screen_rect().height() * 0.23).clamp(38.0, 150.0);
+        if app.omit_draft_history {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Earlier messages excluded").small().color(theme::accent(ui)));
+                if ui.add_enabled(app.preview.is_none(), egui::Button::new("Include again").small()).clicked() {
+                    app.omit_draft_history = false;
+                }
+            });
+        }
+        let draft_height = if tiny { 32.0 } else { (ctx.screen_rect().height() * 0.23).clamp(38.0, 150.0) };
         let compose = egui::ScrollArea::vertical()
             .id_salt("draft-scroll")
             .max_height(draft_height)
@@ -896,7 +1059,7 @@ pub fn composer(app: &mut JamesApp, ctx: &egui::Context) {
         instant_hint(app, ui);
         ui.horizontal_wrapped(|ui| {
             let busy = app.busy();
-            if busy {
+            if busy && app.preview.is_none() {
                 if ui
                     .add(theme::danger(ui, "Stop (Esc)"))
                     .on_hover_text("Stops the reply, listening, speaking, capture or the countdown. Input that was already sent cannot be undone.")
@@ -921,9 +1084,15 @@ pub fn composer(app: &mut JamesApp, ctx: &egui::Context) {
                 app.send(Ask::Chat);
                 app.focus_composer = true;
             }
+            if !narrow {
+                crate::request::button(app, ui);
+            }
             ui.add_enabled_ui(!busy, |ui| context_menu(app, ui, if narrow { context_count } else { 0 }));
+            if slim {
+                guide_button(app, ui, ctx, busy);
+            }
             if narrow {
-                ui.menu_button("Tools", |ui| input_actions(app, ui, ctx, busy));
+                ui.menu_button("Tools", |ui| {crate::request::button(app, ui); input_actions(app, ui, ctx, busy)});
             } else {
                 input_actions(app, ui, ctx, busy);
             }
@@ -950,76 +1119,7 @@ pub fn composer(app: &mut JamesApp, ctx: &egui::Context) {
         ui.add_space(6.0);
     });
     if app.show_attachment {
-        let mut open = true;
-        let mut attach = false;
-        egui::Window::new("Attachment")
-            .open(&mut open)
-            .default_width(400.0)
-            .show(ctx, |ui| {
-                ui.label("Drop a file into James or enter its path below.");
-                let path = ui.add(
-                    egui::TextEdit::singleline(&mut app.attachment_path)
-                        .hint_text("File path")
-                        .desired_width(340.0),
-                );
-                path.widget_info(|| {
-                    egui::WidgetInfo::labeled(
-                        egui::WidgetType::TextEdit,
-                        true,
-                        "Attachment file path",
-                    )
-                });
-                let can_attach = !app.busy() && !app.attachment_path.trim().is_empty();
-                let enter =
-                    path.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-                attach = ui
-                    .add_enabled(can_attach, egui::Button::new("Attach"))
-                    .clicked()
-                    || (can_attach && enter);
-                ui.small("PDF text, UTF-8 text, PNG, JPEG or WebP; up to eight files");
-                if !app.attachment.is_empty() {
-                    ui.separator();
-                    ui.label(
-                        RichText::new(format!(
-                            "Files ({}) — included with your next chat question.",
-                            app.attachment.len()
-                        ))
-                        .strong(),
-                    );
-                    let mut remove = None;
-                    for attachment in app.attachment.iter() {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&attachment.name).strong());
-                            if ui
-                                .small_button("Remove")
-                                .on_hover_text("Remove this one file")
-                                .clicked()
-                            {
-                                remove = Some(attachment.id);
-                            }
-                        });
-                        if let crate::attachments::Content::Text(text) = &attachment.content {
-                            egui::ScrollArea::vertical()
-                                .max_height(180.0)
-                                .show(ui, |ui| {
-                                    ui.add(
-                                        egui::Label::new(RichText::new(text).monospace()).wrap(),
-                                    );
-                                });
-                        }
-                    }
-                    if let Some(id) = remove {
-                        app.attachment.remove(id);
-                        if app.attachment.is_empty() {
-                            app.attachment_path.clear();
-                        }
-                    }
-                }
-            });
-        app.show_attachment = open && !attach;
-        if attach {
-            app.attach_file(std::path::PathBuf::from(app.attachment_path.trim()));
-        }
+        attachment_review::show(app, ctx);
     }
     if app.show_workspace {
         let mut open = true;

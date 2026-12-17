@@ -10,8 +10,11 @@ use std::net::{SocketAddr, TcpListener};
 use std::sync::PoisonError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod attachment_flow;
+mod find_flow;
 mod freefall_flow;
 mod investigation_flow;
+mod review_flow;
 
 type Chunks = Vec<(Duration, Vec<u8>)>;
 type Handler = dyn Fn(&str, &str) -> Chunks + Send + Sync;
@@ -1131,6 +1134,7 @@ fn every_character_the_interface_uses_can_be_drawn() {
     let sources = [
         include_str!("../main.rs"),
         include_str!("../chat.rs"),
+        include_str!("../find.rs"),
         include_str!("../guide.rs"),
         include_str!("../investigation.rs"),
         include_str!("../evidence_view.rs"),
@@ -1143,6 +1147,7 @@ fn every_character_the_interface_uses_can_be_drawn() {
         include_str!("../lab_view.rs"),
         include_str!("../markdown.rs"),
         include_str!("../review.rs"),
+        include_str!("../request.rs"),
         include_str!("../voice.rs"),
         include_str!("../theme.rs"),
         // Instant-action reasons and review cautions are shown in the interface.

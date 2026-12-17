@@ -35,7 +35,7 @@ pub fn starter(app: &mut JamesApp, ui: &mut egui::Ui) {
     {
         return;
     }
-    ui.add_space(16.0);
+    ui.add_space(12.0);
     egui::Frame::group(ui.style())
         .corner_radius(12)
         .fill(ui.visuals().window_fill)
@@ -117,30 +117,45 @@ impl Exercise {
     }
 }
 
-/// Return true while the exercise replaces the welcome card. Only the
-/// choices live in temporary egui memory. Closing the exercise resets them.
+/// Offer the example after the main setup choices. Keep it independent of
+/// the profile, the selected model and any existing draft.
+pub fn invitation(ui: &mut egui::Ui) {
+    let id = ui.make_persistent_id("plate-exercise");
+    egui::Frame::group(ui.style())
+        .fill(ui.visuals().window_fill)
+        .corner_radius(14)
+        .inner_margin(16)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width().min(720.0));
+            let intro = |ui: &mut egui::Ui| {
+                ui.label(RichText::new("Can you see a sound?").strong().size(19.0));
+                ui.label("Check two observations against a sample answer. Then design your own experiment.");
+                if ui.button("Try without a model").clicked() {
+                    ui.data_mut(|d| d.insert_temp(id, Exercise::default()));
+                }
+            };
+            if ui.available_width() >= 560.0 {
+                ui.horizontal_top(|ui| {
+                    let width = ui.available_width();
+                    ui.vertical(|ui| {
+                        ui.set_width(width - 260.0);
+                        intro(ui);
+                    });
+                    ui.vertical(|ui| {
+                        ui.set_width(248.0);
+                        plates(ui, None, true);
+                    });
+                });
+            } else {
+                intro(ui);
+            }
+        });
+}
+
+/// Return true while the exercise replaces the welcome card.
 pub fn welcome(ui: &mut egui::Ui, reduce_motion: bool) -> bool {
     let id = ui.make_persistent_id("plate-exercise");
     let Some(mut exercise) = ui.data(|d| d.get_temp::<Exercise>(id)) else {
-        egui::Frame::group(ui.style())
-            .fill(ui.visuals().faint_bg_color)
-            .corner_radius(12)
-            .inner_margin(12)
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width().min(728.0));
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Can you see a sound?")
-                            .strong()
-                            .color(theme::accent(ui)),
-                    );
-                    if ui.button("Try without a model").clicked() {
-                        ui.data_mut(|d| d.insert_temp(id, Exercise::default()));
-                    }
-                    ui.small("Explore the film's experiment offline");
-                });
-            });
-        ui.add_space(6.0);
         return false;
     };
     let mut back = false;
@@ -303,6 +318,9 @@ fn plates(ui: &mut egui::Ui, exercise: Option<Exercise>, reduce_motion: bool) {
             Stroke::new(1.0_f32, Color32::from_gray(110)),
             egui::StrokeKind::Outside,
         );
+    }
+    if width < 280.0 && exercise.is_none() {
+        return;
     }
     ui.columns(2, |cols| {
         for (col, text) in cols

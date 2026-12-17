@@ -11,6 +11,22 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- **[Review before sending](docs/REQUEST_EVIDENCE.md#review-before-sending)** shows
+  the model, destination, sources, images and prepared messages. Leave earlier
+  messages out of this draft and its retries. James checks for changes again
+  before sending. **Send** and its keyboard shortcut still send directly.
+- Drop up to eight files together. Select a file name to check the captured
+  text or image and remove individual files. An invalid batch adds nothing.
+  The first conversation offers editable prompts based on your selection.
+- Open **Find** with Ctrl+F or ⌘F. Jump between messages with Enter and
+  Shift+Enter. Searching saved chats also shows the matching passage.
+- If an answer repeats a source line without citing it, **Exact text matches**
+  lets you inspect the line and attach it to a follow-up. The missing-reference
+  warning stays visible.
+- Setup now offers separate guides for LM Studio, Ollama, llama.cpp and other
+  compatible servers. Custom ports keep the selected server type. These
+  changes require no new dependencies or migration of saved conversations.
+
 - [Freefall live guide](docs/FREEFALL.md#live-guide) follows a selected area
   in a compact window. Change your goal while a reply is arriving, dictate
   a correction or drag over a small control for a closer look. Stop with

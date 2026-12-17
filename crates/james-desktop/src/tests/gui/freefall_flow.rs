@@ -506,24 +506,7 @@ fn live_action_handoff_needs_a_hidden_primary_capture_and_still_requires_review(
         (false, Some(true), false),
         (true, Some(true), true),
     ] {
-        app.capture_from_primary = primary;
-        let mut png = std::io::Cursor::new(Vec::new());
-        image::RgbImage::new(80, 36)
-            .write_to(&mut png, image::ImageFormat::Png)
-            .unwrap();
-        let capture = Screenshot {
-            png: png.into_inner(),
-            width: 80,
-            height: 36,
-            target: None,
-            james_hidden: hidden,
-        };
-        app.launch("Test capture", move |_| {
-            WorkerResult::Screen(Ok(capture), Some("press enter".into()))
-        });
-        let mut worker = app.worker.take().unwrap();
-        worker.join.take().unwrap().join().unwrap();
-        app.finish(&ctx, &worker, worker.rx.recv().unwrap());
+        finish_handoff(&mut app, &ctx, primary, hidden, "press enter");
         assert_eq!(app.draft, "Unrelated draft");
         assert!(app.scheduled.is_none());
         assert_eq!(app.pending.is_some(), allowed);
@@ -534,4 +517,53 @@ fn live_action_handoff_needs_a_hidden_primary_capture_and_still_requires_review(
         pending.proposal.action,
         Action::Key { key: Key::Enter }
     ));
+}
+
+fn finish_handoff(
+    app: &mut JamesApp,
+    ctx: &egui::Context,
+    primary: bool,
+    hidden: Option<bool>,
+    goal: &str,
+) {
+    app.capture_from_primary = primary;
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(80, 36)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let capture = Screenshot {
+        png: png.into_inner(),
+        width: 80,
+        height: 36,
+        target: None,
+        james_hidden: hidden,
+    };
+    let goal = goal.to_owned();
+    app.launch("Test capture", move |_| {
+        WorkerResult::Screen(Ok(capture), Some(goal))
+    });
+    let mut worker = app.worker.take().unwrap();
+    worker.join.take().unwrap().join().unwrap();
+    app.finish(ctx, &worker, worker.rx.recv().unwrap());
+}
+
+#[test]
+fn a_model_planned_handoff_preserves_the_unrelated_drafts_privacy_choice() {
+    let mut app = james(Some("gemma3:4b"));
+    app.draft = "Unrelated draft".into();
+    app.omit_draft_history = true;
+    finish_handoff(
+        &mut app,
+        &egui::Context::default(),
+        true,
+        Some(true),
+        "Where should I click?",
+    );
+    assert!(
+        app.asking == Some(Ask::Plan),
+        "must go through model dispatch"
+    );
+    assert_eq!(app.draft, "Unrelated draft");
+    assert!(app.omit_draft_history);
+    app.stop();
 }

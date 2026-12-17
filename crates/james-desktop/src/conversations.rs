@@ -97,7 +97,70 @@ pub fn age_label(updated_at: u64, now: u64) -> String {
     }
 }
 
-/// One bounded history row: metadata only, never messages, screenshots or drafts.
+/// A short-lived excerpt, split for highlighting without parsing markup.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snippet {
+    pub before: String,
+    pub hit: String,
+    pub after: String,
+}
+
+/// Search answer text without unfolding a model's hidden reasoning.
+pub fn answer_text(message: &ChatMessage) -> &str {
+    match message.role.as_str() {
+        "assistant" => crate::markdown::split_reasoning(&message.content).1,
+        "user" => &message.content,
+        _ => "",
+    }
+}
+
+/// Show the original spelling around a lowercase search term. Lowercasing
+/// can expand one character into several, so map the hit back to source bytes.
+pub fn snippet(text: &str, term: &str) -> Option<Snippet> {
+    let at = text.to_lowercase().find(term)?;
+    let mut offset = 0;
+    let mut start = 0;
+    let mut end = 0;
+    for (i, ch) in text.char_indices() {
+        if offset <= at {
+            start = i;
+        }
+        offset += ch.to_lowercase().map(char::len_utf8).sum::<usize>();
+        end = i + ch.len_utf8();
+        if offset >= at + term.len() {
+            break;
+        }
+    }
+    let left = text[..start]
+        .char_indices()
+        .rev()
+        .nth(39)
+        .map_or(0, |(i, _)| i);
+    let right = text[end..]
+        .char_indices()
+        .nth(60)
+        .map_or(text.len(), |(i, _)| end + i);
+    let clean = |s: &str| {
+        s.chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .collect::<String>()
+    };
+    let mut before = clean(&text[left..start]);
+    let mut after = clean(&text[end..right]);
+    if left > 0 {
+        before.insert(0, '…');
+    }
+    if right < text.len() {
+        after.push('…');
+    }
+    Some(Snippet {
+        before,
+        hit: clean(&text[start..end]),
+        after,
+    })
+}
+
+/// Metadata and a bounded search excerpt for the current frame only.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryRow {
     pub id: String,
@@ -105,6 +168,7 @@ pub struct HistoryRow {
     pub message_count: usize,
     pub updated_at: u64,
     pub group: HistoryGroup,
+    pub excerpt: Option<Snippet>,
 }
 
 /// Literal, case-insensitive local search. Every query word must occur in
@@ -129,9 +193,9 @@ pub fn matches(conversation: &Conversation, query: &str) -> bool {
 /// Prepares the saved-history rows shown under the search box, once per frame.
 /// Rows are the archived conversations that literally match `query`, classified
 /// against `now` and sorted by group order, then newest timestamp, then id.
-/// Only metadata is copied and the archives are never changed. The current
-/// conversation is not a saved row, so it stays outside these results.
+/// The archives are never changed and the current chat stays outside these results.
 pub fn history_rows(archives: &[Conversation], query: &str, now: u64) -> Vec<HistoryRow> {
+    let terms: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
     let mut rows: Vec<HistoryRow> = archives
         .iter()
         .filter(|conversation| matches(conversation, query))
@@ -141,6 +205,7 @@ pub fn history_rows(archives: &[Conversation], query: &str, now: u64) -> Vec<His
             message_count: conversation.messages.len(),
             updated_at: conversation.updated_at,
             group: group(conversation.updated_at, now),
+            excerpt: history_excerpt(conversation, &terms),
         })
         .collect();
     rows.sort_by(|left, right| {
@@ -151,6 +216,25 @@ pub fn history_rows(archives: &[Conversation], query: &str, now: u64) -> Vec<His
             .then_with(|| left.id.cmp(&right.id))
     });
     rows
+}
+
+fn history_excerpt(chat: &Conversation, terms: &[String]) -> Option<Snippet> {
+    if terms.is_empty() {
+        return None;
+    }
+    // Prefer a match that explains why this title appeared in the results.
+    let title = chat.title.to_lowercase();
+    let term = terms.iter().find(|word| !title.contains(word.as_str()))?;
+    chat.messages.iter().find_map(|message| {
+        let mut excerpt = snippet(answer_text(message), term)?;
+        let speaker = if message.role == "user" {
+            "You"
+        } else {
+            "James"
+        };
+        excerpt.before.insert_str(0, &format!("{speaker} · "));
+        Some(excerpt)
+    })
 }
 
 /// Derives the same bounded first-question title used for saved conversations.
@@ -552,6 +636,29 @@ mod tests {
         );
         assert_eq!(archives, before);
         assert!(history_rows(&[], "", now).is_empty());
+    }
+
+    #[test]
+    fn excerpts_recover_the_original_case_after_unicode_expansion() {
+        let mut chat = titled("chat-a", 1, "Launch plan");
+        let reply = format!(
+            "<think>hidden</think>{}İ\nRÉSULTAT [3.2] {}",
+            "🧪".repeat(100),
+            "Ω".repeat(200)
+        );
+        chat.messages.push(ChatMessage::new("assistant", reply));
+        let rows = |query| history_rows(std::slice::from_ref(&chat), query, 2);
+        let excerpt = rows("Launch résultat")[0].excerpt.clone().unwrap();
+        assert!(excerpt.before.starts_with("James · …"));
+        assert!(excerpt.before.ends_with("İ "));
+        assert_eq!(excerpt.hit, "RÉSULTAT");
+        assert!(excerpt.after.starts_with(" [3.2] "));
+        assert!(excerpt.after.ends_with('…'));
+        assert_eq!(excerpt.after.chars().count(), 61);
+        assert_eq!(rows("Launch \u{307}")[0].excerpt.as_ref().unwrap().hit, "İ");
+        assert!(rows("hidden")[0].excerpt.is_none(), "keep reasoning folded");
+        assert!(rows("")[0].excerpt.is_none());
+        assert!(rows("Launch")[0].excerpt.is_none());
     }
 
     #[test]

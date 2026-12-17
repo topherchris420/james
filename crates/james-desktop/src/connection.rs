@@ -39,6 +39,7 @@ pub(super) struct Connection {
     pub(super) reported_remote: bool,
     results: Vec<Outcome>,
     editor: Option<Editor>,
+    guided: Option<LocalProvider>,
 }
 
 impl Connection {
@@ -49,12 +50,29 @@ impl Connection {
         }
     }
 
+    pub(super) fn guide(&mut self, provider: LocalProvider) {
+        self.clear_scan();
+        self.guided = Some(provider);
+        if provider == LocalProvider::OpenAiCompatible {
+            self.open_editor(provider);
+        }
+    }
+
+    fn open_editor(&mut self, provider: LocalProvider) {
+        self.editor = Some(Editor {
+            provider,
+            port: provider.default_port().to_string(),
+            model: String::new(),
+        });
+    }
+
     pub(super) fn probing(&self) -> bool {
         self.probe.is_some()
     }
 
     pub(super) fn clear_scan(&mut self) {
         self.results.clear();
+        self.guided = None;
         self.editor = None;
     }
 }
@@ -181,6 +199,7 @@ impl JamesApp {
         // Snapshot the warning before a later scan or setup restart clears the list.
         self.connection.reported_remote = self.runs_elsewhere();
         self.connection.editor = None;
+        self.connection.guided = None;
         self.model_changed();
         if self.save_session() {
             if self.model.is_empty() {
@@ -226,6 +245,7 @@ impl JamesApp {
     }
 
     pub(super) fn find_server(&mut self) {
+        self.connection.guided = None;
         self.scan(LocalProvider::detectable());
     }
 
@@ -505,15 +525,17 @@ pub(super) fn picker(app: &mut JamesApp, ui: &mut egui::Ui) {
                 })
                 .clicked()
             {
-                app.connection.editor = if app.connection.editor.is_some() {
-                    None
+                if app.connection.editor.is_some() {
+                    app.connection.editor = None;
+                } else if let Some(provider) = app.connection.guided {
+                    app.connection.open_editor(provider);
                 } else {
-                    Some(Editor {
+                    app.connection.editor = Some(Editor {
                         provider: app.provider,
                         port: app.port.clone(),
                         model: app.model.clone(),
-                    })
-                };
+                    });
+                }
             }
         });
         editor(app, ui);

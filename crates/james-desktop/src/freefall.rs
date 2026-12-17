@@ -142,11 +142,14 @@ fn attach(app: &mut JamesApp) -> Result<(), String> {
         if app.vision() == Support::No {
             return Err("Choose a vision model or attach only the task.".into());
         }
-        selection.add(Attachment {
-            id: 0,
-            name: format!("Freefall frame #{}", frame.seq),
-            content: Content::Image(frame.png.clone()),
-        })?;
+        selection.add_with_preview(
+            Attachment {
+                id: 0,
+                name: format!("Freefall frame #{}", frame.seq),
+                content: Content::Image(frame.png.clone()),
+            },
+            Some(frame.texture.clone()),
+        )?;
     }
     app.attachment = selection;
     app.freefall.preview = None;

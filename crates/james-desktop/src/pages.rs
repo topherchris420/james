@@ -10,7 +10,12 @@ use eframe::egui::{self, RichText};
 use james_models::Support;
 use james_platform::{Action, Key};
 
-fn paint_annotations(ui: &egui::Ui, shown: egui::Rect, source: PixelRect, strokes: &[Stroke]) {
+pub(super) fn paint_annotations(
+    ui: &egui::Ui,
+    shown: egui::Rect,
+    source: PixelRect,
+    strokes: &[Stroke],
+) {
     let painter = ui.painter().with_clip_rect(shown);
     let scale = shown.width() / source.width.max(1) as f32;
     let position = |p: Point| {

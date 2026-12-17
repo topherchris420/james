@@ -1,11 +1,13 @@
 //! Files explicitly selected for a single chat question. They are never persisted.
 //! Selected contents are frozen once loaded; the file on disk is never reread.
+use eframe::egui;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 24 * 1024;
 const MAX_PIXELS: u64 = 40_000_000;
+const PREVIEW_SIDE: u32 = 640;
 
 /// At most this many files may be selected for one question.
 pub const MAX_FILES: usize = 8;
@@ -29,41 +31,41 @@ pub enum Content {
     Image(Vec<u8>),
 }
 
-impl Content {
-    /// The number of bytes this item counts toward its aggregate limit.
-    fn weight(&self) -> usize {
-        match self {
-            Content::Text(text) => text.len(),
-            Content::Image(png) => png.len(),
-        }
-    }
+/// The worker decodes images once. It returns small previews made from the
+/// very pixels encoded for the model, never a path to reopen in the UI.
+#[derive(Clone)]
+pub struct Loaded<T = egui::ColorImage> {
+    file: Attachment,
+    preview: Option<T>,
 }
 
-pub fn load(path: &Path) -> Result<Attachment, String> {
-    load_with_id(path, 0)
-}
-
-/// Loads one file and stamps it with `id`. Loading never touches an existing
-/// collection; callers append the result only on success.
-fn load_with_id(path: &Path, id: u32) -> Result<Attachment, String> {
+fn load(path: &Path) -> Result<Loaded, String> {
     let name = path
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or("Choose a file with a valid name.")?
         .to_owned();
+    let mut preview = None;
     let extension = path
         .extension()
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let file = std::fs::File::open(path).map_err(|e| format!("Could not open {name}: {e}"))?;
+    // In particular, do not block a worker opening a named pipe.
+    if !std::fs::metadata(path)
+        .map_err(|e| format!("Could not inspect file: {e}"))?
+        .is_file()
+    {
+        return Err("Choose a regular file.".into());
+    }
+    let file = std::fs::File::open(path).map_err(|e| format!("Could not open file: {e}"))?;
     if !file.metadata().map_err(|e| e.to_string())?.is_file() {
         return Err("Choose a regular file.".into());
     }
     let mut bytes = Vec::new();
     file.take(MAX_FILE_BYTES + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| format!("Could not read {name}: {e}"))?;
+        .map_err(|e| format!("Could not read file: {e}"))?;
     if bytes.len() as u64 > MAX_FILE_BYTES {
         return Err("Attachments must be 16 MiB or smaller.".into());
     }
@@ -80,11 +82,25 @@ fn load_with_id(path: &Path, id: u32) -> Result<Attachment, String> {
             }
             let image = image::load_from_memory(&bytes)
                 .map_err(|e| format!("Could not decode image: {e}"))?;
-            let image = image.thumbnail(1600, 1600);
+            let image = if width.max(height) > crate::MAX_IMAGE_SIDE {
+                image.thumbnail(crate::MAX_IMAGE_SIDE, crate::MAX_IMAGE_SIDE)
+            } else {
+                image
+            };
             let mut png = std::io::Cursor::new(Vec::new());
             image
                 .write_to(&mut png, image::ImageFormat::Png)
                 .map_err(|e| format!("Could not prepare image: {e}"))?;
+            let thumbnail = if image.width().max(image.height()) > PREVIEW_SIDE {
+                image.thumbnail(PREVIEW_SIDE, PREVIEW_SIDE)
+            } else {
+                image
+            }
+            .into_rgba8();
+            preview = Some(egui::ColorImage::from_rgba_unmultiplied(
+                [thumbnail.width() as usize, thumbnail.height() as usize],
+                thumbnail.as_raw(),
+            ));
             Content::Image(png.into_inner())
         }
         "pdf" => {
@@ -108,15 +124,75 @@ fn load_with_id(path: &Path, id: u32) -> Result<Attachment, String> {
     {
         return Err("This file has no text content.".into());
     }
-    Ok(Attachment { id, name, content })
+    Ok(Loaded {
+        file: Attachment {
+            id: 0,
+            name,
+            content,
+        },
+        preview,
+    })
 }
 
-/// The ordered files selected for one question. Contents are frozen at load
-/// time; a rejected file never disturbs the items already selected.
-#[derive(Debug, Clone, Default)]
+/// Stop reading as soon as a sibling is rejected or cancellation is requested.
+/// This batch stays separate from the live selection until the UI accepts it.
+pub fn load_batch(paths: &[PathBuf], cancelled: impl Fn() -> bool) -> Result<Vec<Loaded>, String> {
+    check_count(paths.len())?;
+    let mut batch = Vec::with_capacity(paths.len());
+    for path in paths {
+        if cancelled() {
+            return Err("Stopped reading files.".into());
+        }
+        let loaded = load(path).map_err(|reason| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            format!("{name}: {reason}")
+        })?;
+        batch.push(loaded);
+        check_limits(batch.iter().map(|loaded| &loaded.file))?;
+    }
+    Ok(batch)
+}
+
+pub fn check_count(count: usize) -> Result<(), String> {
+    if count > MAX_FILES {
+        return Err(format!(
+            "Choose up to {MAX_FILES} files per question, including files already attached."
+        ));
+    }
+    Ok(())
+}
+
+fn check_limits<'a>(files: impl Iterator<Item = &'a Attachment>) -> Result<(), String> {
+    let (mut count, mut text, mut images) = (0, 0, 0);
+    for file in files {
+        count += 1;
+        match &file.content {
+            Content::Text(value) => text += value.len(),
+            Content::Image(png) => images += png.len(),
+        }
+    }
+    check_count(count)?;
+    if text > MAX_TOTAL_TEXT_BYTES {
+        return Err(
+            "The selected text files together exceed 96 KiB. Remove one or choose shorter files."
+                .into(),
+        );
+    }
+    if images > MAX_TOTAL_IMAGE_BYTES {
+        return Err(
+            "The selected images together exceed 16 MiB. Remove one or use smaller images.".into(),
+        );
+    }
+    Ok(())
+}
+
+/// A texture lives only as long as its file. Clearing, sending, removing or
+/// restoring the selection always moves the frozen content and preview together.
+#[derive(Clone, Default)]
 pub struct Selection {
-    items: Vec<Attachment>,
+    items: Vec<Loaded<egui::TextureHandle>>,
     next_id: u32,
+    viewed: u32,
 }
 
 impl Selection {
@@ -128,81 +204,97 @@ impl Selection {
         self.items.is_empty()
     }
 
-    pub fn iter(&self) -> std::slice::Iter<'_, Attachment> {
-        self.items.iter()
+    pub fn iter(&self) -> impl Iterator<Item = &Attachment> {
+        self.items.iter().map(|item| &item.file)
     }
 
-    /// Removes the item with this ID, whichever position it occupies. Items
-    /// sharing a name are removed one at a time because their IDs differ.
+    pub fn preview(&self, id: u32) -> Option<&egui::TextureHandle> {
+        self.items
+            .iter()
+            .find(|item| item.file.id == id)?
+            .preview
+            .as_ref()
+    }
+
+    pub fn view(&mut self, id: u32) {
+        self.viewed = id;
+    }
+
+    pub fn viewed(&self) -> Option<&Attachment> {
+        self.iter()
+            .find(|file| file.id == self.viewed)
+            .or_else(|| self.iter().next())
+    }
+
     pub fn remove(&mut self, id: u32) -> Option<Attachment> {
-        let index = self.items.iter().position(|item| item.id == id)?;
-        Some(self.items.remove(index))
+        let index = self.items.iter().position(|item| item.file.id == id)?;
+        let removed = self.items.remove(index);
+        if id == self.viewed
+            && let Some(next) = self.items.get(index).or_else(|| self.items.last())
+        {
+            self.viewed = next.file.id;
+        }
+        Some(removed.file)
     }
 
-    /// Loads `path` and appends it, or explains why it was refused. On
-    /// refusal the selection is unchanged, including earlier accepted files.
-    pub fn append(&mut self, path: &Path) -> Result<(), String> {
-        self.add(load(path)?)
-    }
-
-    /// Appends an already loaded file, re-stamping its ID so IDs stay unique
-    /// and ordered within the selection. The same limits as [`Selection::append`]
-    /// apply; on refusal the selection is unchanged.
-    pub fn add(&mut self, attachment: Attachment) -> Result<(), String> {
-        if self.items.len() >= MAX_FILES {
-            return Err(format!(
-                "At most {MAX_FILES} files can be selected for one question; remove one first."
-            ));
-        }
-        let total = |kind: fn(&Content) -> bool| {
-            self.items
-                .iter()
-                .filter(|item| kind(&item.content))
-                .map(|item| item.content.weight())
-                .sum::<usize>()
-        };
-        match &attachment.content {
-            Content::Text(text) => {
-                if total(|c| matches!(c, Content::Text(_))) + text.len() > MAX_TOTAL_TEXT_BYTES {
-                    return Err("The selected text files together exceed 96 KiB. Remove one or choose shorter files.".into());
-                }
-            }
-            Content::Image(png) => {
-                if total(|c| matches!(c, Content::Image(_))) + png.len() > MAX_TOTAL_IMAGE_BYTES {
-                    return Err("The selected images together exceed 16 MiB. Remove one or use smaller images.".into());
-                }
-            }
-        }
-        let mut attachment = attachment;
-        attachment.id = self.next_id;
-        self.items.push(attachment);
+    fn insert(&mut self, mut file: Attachment, preview: Option<egui::TextureHandle>) {
+        file.id = self.next_id;
+        self.items.push(Loaded { file, preview });
         self.next_id += 1;
+    }
+
+    /// Validate the whole result against the current selection before moving
+    /// a single item. A late result never replaces earlier files or restores
+    /// a file the person removed while the worker was reading.
+    pub fn add_batch(&mut self, ctx: &egui::Context, batch: Vec<Loaded>) -> Result<(), String> {
+        check_limits(self.iter().chain(batch.iter().map(|loaded| &loaded.file)))?;
+        self.viewed = self.next_id;
+        for loaded in batch {
+            let preview = loaded.preview.map(|pixels| {
+                ctx.load_texture("attachment-preview", pixels, egui::TextureOptions::LINEAR)
+            });
+            self.insert(loaded.file, preview);
+        }
         Ok(())
+    }
+
+    pub fn add(&mut self, file: Attachment) -> Result<(), String> {
+        self.add_with_preview(file, None)
+    }
+
+    pub fn add_with_preview(
+        &mut self,
+        file: Attachment,
+        preview: Option<egui::TextureHandle>,
+    ) -> Result<(), String> {
+        check_limits(self.iter().chain(std::iter::once(&file)))?;
+        self.insert(file, preview);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn append(&mut self, path: &Path) -> Result<(), String> {
+        self.add_batch(&egui::Context::default(), vec![load(path)?])
     }
 
     /// All text items, in selection order.
     pub fn texts(&self) -> impl Iterator<Item = &Attachment> {
-        self.items
-            .iter()
+        self.iter()
             .filter(|item| matches!(item.content, Content::Text(_)))
     }
 
     /// All image items, in selection order.
     pub fn images(&self) -> impl Iterator<Item = &Attachment> {
-        self.items
-            .iter()
+        self.iter()
             .filter(|item| matches!(item.content, Content::Image(_)))
     }
 
     pub fn has_images(&self) -> bool {
-        self.items
-            .iter()
+        self.iter()
             .any(|item| matches!(item.content, Content::Image(_)))
     }
 
-    /// Rebuilds a selection from already loaded items, in order, re-stamping
-    /// their IDs. The same limits as [`Selection::append`] apply; on refusal
-    /// the selection is unchanged.
+    #[cfg(test)]
     pub fn from_parts(items: Vec<Attachment>) -> Result<Self, String> {
         let mut selection = Selection::default();
         for item in items {
@@ -306,8 +398,7 @@ mod tests {
         selection.append(&second).unwrap();
         std::fs::rename(&first, second.parent().unwrap().join("same.png")).unwrap();
         // The loaded bytes are frozen: the rename does not affect anything.
-        // Small imports are upscaled toward 1600 pixels for the model, so the
-        // stored PNG is checked by decoding it, not by comparing raw bytes.
+        // Preserve small images at native size. Re-encoding strips metadata.
         let ids: Vec<u32> = selection.iter().map(|item| item.id).collect();
         assert_eq!(ids.len(), 2);
         let removed = selection.remove(ids[1]).unwrap();
@@ -315,7 +406,7 @@ mod tests {
             panic!("expected image")
         };
         let decoded = image::load_from_memory(&bytes).unwrap().to_rgba8();
-        assert_eq!(decoded.dimensions(), (1600, 1200));
+        assert_eq!(decoded.dimensions(), (4, 3));
         assert_eq!(decoded.get_pixel(0, 0).0, [7, 8, 9, 255]);
         assert_eq!(selection.len(), 1);
         assert_eq!(
@@ -339,13 +430,120 @@ mod tests {
         let over = temp_text("over.txt", "z");
         assert!(selection.append(&over).is_err());
         assert_eq!(
-            selection.iter().map(|i| i.content.weight()).sum::<usize>(),
+            selection
+                .texts()
+                .map(|file| match &file.content {
+                    Content::Text(value) => value.len(),
+                    Content::Image(_) => unreachable!(),
+                })
+                .sum::<usize>(),
             MAX_TOTAL_TEXT_BYTES
         );
         for path in paths {
             std::fs::remove_file(path).unwrap();
         }
         std::fs::remove_file(over).unwrap();
+    }
+
+    #[test]
+    fn a_batch_crossing_either_budget_never_attaches_a_prefix() {
+        let ctx = egui::Context::default();
+        for (full, extra, limit) in [
+            (
+                Content::Text("x".repeat(MAX_TOTAL_TEXT_BYTES)),
+                Content::Text("y".into()),
+                "96 KiB",
+            ),
+            (
+                Content::Image(vec![0; MAX_TOTAL_IMAGE_BYTES]),
+                Content::Image(vec![1]),
+                "16 MiB",
+            ),
+        ] {
+            let mut selection = Selection::default();
+            selection
+                .add(Attachment {
+                    id: 0,
+                    name: "kept".into(),
+                    content: full,
+                })
+                .unwrap();
+            let other = match &extra {
+                Content::Text(_) => Content::Image(vec![0]),
+                Content::Image(_) => Content::Text("extra".into()),
+            };
+            let batch = [other, extra]
+                .into_iter()
+                .map(|content| Loaded {
+                    file: Attachment {
+                        id: 0,
+                        name: "new".into(),
+                        content,
+                    },
+                    preview: None,
+                })
+                .collect();
+            assert!(
+                selection
+                    .add_batch(&ctx, batch)
+                    .unwrap_err()
+                    .contains(limit)
+            );
+            assert_eq!(selection.len(), 1);
+            assert_eq!(selection.viewed().unwrap().name, "kept");
+            assert_eq!(selection.next_id, 1);
+        }
+    }
+
+    #[test]
+    fn late_batch_appends_to_current_selection_and_keeps_duplicate_names_distinct() {
+        let ctx = egui::Context::default();
+        let mut selection = Selection::default();
+        let path = temp_text("duplicated.txt", "First");
+        selection.append(&path).unwrap();
+        let batch = load_batch(&[path.clone(), path.clone()], || false).unwrap();
+        selection.remove(0);
+        std::fs::write(&path, "Changed").unwrap();
+        selection.append(&path).unwrap();
+        selection.add_batch(&ctx, batch).unwrap();
+        std::fs::remove_file(path).unwrap();
+        let ids: Vec<_> = selection.iter().map(|item| item.id).collect();
+        assert_eq!(ids, [1, 2, 3]);
+        assert_eq!(selection.viewed().unwrap().id, 2);
+        selection.remove(2);
+        assert_eq!(selection.viewed().unwrap().id, 3);
+        assert!(
+            matches!(&selection.viewed().unwrap().content, Content::Text(text) if text == "First")
+        );
+        selection.remove(3);
+        assert!(
+            matches!(&selection.viewed().unwrap().content, Content::Text(text) if text == "Changed")
+        );
+    }
+
+    #[test]
+    fn worker_limits_thumbnail_size_and_stops_between_files() {
+        let path = temp_dir().join("wide.png");
+        image::RgbImage::from_pixel(3200, 400, image::Rgb([12, 16, 30]))
+            .save(&path)
+            .unwrap();
+        let loaded = load(&path).unwrap();
+        let preview = loaded.preview.unwrap();
+        assert_eq!(preview.size, [640, 80]);
+        assert_eq!(preview.pixels[0], egui::Color32::from_rgb(12, 16, 30));
+        let Content::Image(bytes) = loaded.file.content else {
+            panic!("expected image")
+        };
+        let encoded = image::load_from_memory(&bytes).unwrap().into_rgb8();
+        assert_eq!(encoded.dimensions(), (1600, 200));
+        std::fs::remove_file(path).unwrap();
+
+        let first = temp_text("first.txt", "Read me");
+        let second = temp_dir().join("unread.txt");
+        let stop = std::cell::Cell::new(false);
+        let batch = load_batch(&[first.clone(), second], || stop.replace(true));
+        assert!(matches!(batch, Err(reason) if reason.contains("Stopped")));
+        std::fs::remove_file(first).unwrap();
     }
 
     #[test]
@@ -375,7 +573,7 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("james-attachment-{}.pdf", std::process::id()));
         std::fs::write(&path, pdf).unwrap();
-        let file = load(&path).unwrap();
+        let file = load(&path).unwrap().file;
         std::fs::remove_file(path).unwrap();
         let Content::Text(text) = file.content else {
             panic!("expected text")

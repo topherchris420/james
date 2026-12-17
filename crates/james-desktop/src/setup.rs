@@ -5,7 +5,7 @@
 //! each step says what the person does and checks that it worked.
 use crate::{Ask, JamesApp, Page, connection, copyable, session::SetupStep, theme};
 use eframe::egui::{self, RichText};
-use james_models::Support;
+use james_models::{LocalProvider, Support};
 
 const LM_STUDIO: &str = "https://lmstudio.ai/";
 const OLLAMA: &str = "https://ollama.com/download";
@@ -94,6 +94,8 @@ fn step_ui(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context) {
                 return;
             }
             welcome(app, ui);
+            ui.add_space(6.0);
+            crate::investigation::invitation(ui);
         }
         SetupStep::ModelApp => model_app(app, ui),
         SetupStep::Connect => connect(app, ui),
@@ -102,11 +104,7 @@ fn step_ui(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context) {
     }
     ui.add_space(10.0);
     ui.horizontal_wrapped(|ui| {
-        ui.small("Stuck?");
-        ui.hyperlink_to(
-            RichText::new("Read the getting started guide").small(),
-            crate::HELP_URL,
-        );
+        ui.hyperlink_to(RichText::new("Setup guide").small(), crate::HELP_URL);
         if ui
             .add_enabled(
                 !app.busy(),
@@ -123,104 +121,136 @@ fn step_ui(app: &mut JamesApp, ui: &mut egui::Ui, ctx: &egui::Context) {
 
 fn welcome(app: &mut JamesApp, ui: &mut egui::Ui) {
     card(ui, |ui| {
-        let intro = |ui: &mut egui::Ui| {
-            ui.label(RichText::new("Welcome to James").size(29.0).strong());
+        let intro = |app: &mut JamesApp, ui: &mut egui::Ui| {
+            ui.label(RichText::new("Welcome to James").size(33.0).strong());
             ui.add_space(3.0);
-            ui.label(
-                "Ask a question, read a document together or get help with what's on your screen.",
-            );
-            ui.add_space(5.0);
-            ui.label("You'll need a model app on this computer. James can help you set one up. No James account required.");
-        };
-        if ui.available_width() >= 570.0 && !app.floating.visible {
+            ui.label("Ask about your screen, compare documents or talk through a problem with a model you choose.");
+            ui.add_space(3.0);
+            ui.label("Start with a model app on this computer. James can walk you through it. No James account needed.");
+            ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
-                let width = ui.available_width() - 236.0;
+                ui.spacing_mut().button_padding = egui::vec2(16.0, 10.0);
+                if ui.add(theme::primary(ui, "Get started")).clicked() {
+                    go(app, SetupStep::ModelApp);
+                }
+                if ui.add_enabled(!app.busy(), egui::Button::new("Find a running model"))
+                    .on_hover_text("Check LM Studio, Ollama and llama.cpp on this computer. Only model information is requested.")
+                    .clicked()
+                {
+                    go(app, SetupStep::Connect);
+                    app.find_server();
+                }
+            });
+        };
+        if ui.available_width() >= 600.0 && !app.floating.visible {
+            ui.horizontal_top(|ui| {
+                let art = ui.available_width() * 0.39;
+                let width = ui.available_width() - art - 16.0;
                 ui.vertical(|ui| {
                     ui.set_width(width);
-                    intro(ui);
+                    intro(app, ui);
                 });
                 ui.vertical(|ui| {
-                    ui.set_width(224.0);
+                    ui.set_width(art);
                     app.floating.welcome(ui, app.prefs.reduce_motion);
                 });
             });
         } else {
-            intro(ui);
+            intro(app, ui);
         }
-        ui.add_space(12.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.add(theme::primary(ui, "Get started")).clicked() {
-                go(app, SetupStep::ModelApp);
-            }
-            if ui
-                .add_enabled(!app.busy(), egui::Button::new("Find a running model"))
-                .clicked()
-            {
-                go(app, SetupStep::Connect);
-                app.find_server();
-            }
-        });
-        ui.small("Find checks the usual local ports for LM Studio, Ollama and llama.cpp. It sends no chat messages.");
-        ui.add_space(8.0);
+        ui.add_space(6.0);
+        ui.small("Find checks LM Studio, Ollama and llama.cpp on this computer. It sends no chat messages.");
         ui.separator();
-        ui.add_space(4.0);
         ui.label(
-            RichText::new("Your choices")
+            RichText::new("What stays private?")
                 .strong()
                 .color(theme::accent(ui)),
         );
-        ui.label("You choose what to share. Screen capture is on request. On Windows, each proposed click or keystroke needs your approval.");
-        ui.label("A model app can forward requests to a cloud service. Choose a local model and leave cloud speech off to work offline.");
-        ui.small("Developer preview. Check important answers against the source.");
+        ui.label("You choose files and screen captures. Use Review before sending to check exactly which messages go with them. Your model app can forward requests to the cloud.");
+        if james_platform::can_control_input() {
+            ui.small("Each proposed click or keystroke needs your approval.");
+        }
+        ui.small("Developer preview  ·  Verify important answers against your sources.");
     });
 }
 
 fn model_app(app: &mut JamesApp, ui: &mut egui::Ui) {
+    // A guide selection is not a provider change. Only Connect can change
+    // the destination of a conversation, even when repeating setup.
+    let id = ui.make_persistent_id("setup-instructions");
+    let mut guide = ui
+        .data(|d| d.get_temp::<LocalProvider>(id))
+        .unwrap_or(app.provider);
     card(ui, |ui| {
-        ui.label(RichText::new("Get a model app").size(22.0).strong());
-        ui.label("James doesn't include an AI model. A free model app runs the model on this computer, and James talks to it. Pick one:");
-        ui.add_space(8.0);
-        ui.label(
-            RichText::new("LM Studio — easiest, no terminal needed")
-                .strong()
-                .color(theme::accent(ui)),
-        );
+        ui.label(RichText::new("Get a model app").size(26.0).strong());
+        ui.label("Choose one app to run your model. James connects to it and never downloads software or models for you.");
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label("1. Download it from");
-            ui.hyperlink_to("lmstudio.ai", LM_STUDIO);
-            ui.label(match os_name() {
-                "Windows" => "and run the installer.",
-                "Mac" => "and drag it to Applications.",
-                _ => "(an AppImage: allow it to run as a program, then open it).",
-            });
+            ui.spacing_mut().button_padding = egui::vec2(14.0, 8.0);
+            ui.selectable_value(&mut guide, LocalProvider::LmStudio, "LM Studio");
+            ui.selectable_value(&mut guide, LocalProvider::Ollama, "Ollama");
+            ui.selectable_value(&mut guide, LocalProvider::LlamaCpp, "llama.cpp");
+            ui.selectable_value(&mut guide, LocalProvider::OpenAiCompatible, "Other server");
         });
-        ui.label("2. Search for Gemma 3 4B, download it and load it. It is about 3 GB and can also read images, which screen questions need.");
-        ui.label("3. Open the Developer tab and switch the server on, so its status says Running.");
+        ui.separator();
+        match guide {
+            LocalProvider::LmStudio => {
+                ui.label(
+                    RichText::new("Graphical setup · No terminal needed").color(theme::accent(ui)),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("1. Download");
+                    ui.hyperlink_to("LM Studio", LM_STUDIO);
+                    ui.label(match os_name() {
+                        "Windows" => "and run the installer.",
+                        "Mac" => "and drag it to Applications.",
+                        _ => "and open the AppImage after allowing it to run as a program.",
+                    });
+                });
+                ui.label("2. Search for Gemma 3 4B. Download a 4-bit version (about 3 GB), then load it. It supports questions about images.");
+                ui.label("3. Open Developer and start the server. Leave LM Studio open with the status set to Running.");
+            }
+            LocalProvider::Ollama => {
+                ui.label(RichText::new("Runs in the background").color(theme::accent(ui)));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label("1. Download");
+                    ui.hyperlink_to("Ollama", OLLAMA);
+                    ui.label(match os_name() {
+                        "Windows" => "and run the installer. Look for Ollama in the system tray.",
+                        "Mac" => "and move it to Applications. Look for Ollama in the menu bar.",
+                        _ => "and follow the Linux instructions there.",
+                    });
+                });
+                ui.label(if os_name() == "Linux" {
+                    "2. Download a model that reads images (about 3 GB). Run this in a terminal."
+                } else {
+                    "2. Choose gemma3:4b in Ollama and send it a message to download it (about 3 GB). You can also run this in a terminal."
+                });
+                copyable(ui, "ollama pull gemma3:4b");
+                ui.label("3. Wait for the download to finish. Keep Ollama running.");
+            }
+            LocalProvider::LlamaCpp => {
+                ui.label(RichText::new("Use an existing GGUF model").color(theme::accent(ui)));
+                ui.hyperlink_to(
+                    "Get llama.cpp",
+                    "https://github.com/ggml-org/llama.cpp/releases",
+                );
+                ui.label("Start llama-server with the path to your model. Keep the terminal open. Replace model.gguf with the real file name.");
+                copyable(
+                    ui,
+                    "llama-server -m model.gguf --host 127.0.0.1 --port 8080",
+                );
+                ui.label("Using another port? Choose Use a different port on the next screen.");
+            }
+            LocalProvider::OpenAiCompatible => {
+                ui.label(RichText::new("OpenAI-compatible server").color(theme::accent(ui)));
+                ui.label("Start a local chat server with a loaded model. It must accept requests on this computer without a sign-in or API key.");
+                ui.label("Enter the port on the next screen and choose Discover models.");
+            }
+        }
         ui.add_space(8.0);
-        ui.label(
-            RichText::new("Ollama — runs quietly in the background")
-                .strong()
-                .color(theme::accent(ui)),
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.label("1. Download it from");
-            ui.hyperlink_to("ollama.com", OLLAMA);
-            ui.label(match os_name() {
-                "Windows" => "and run the installer. Ollama starts in the system tray.",
-                "Mac" => "and move it to Applications. Ollama starts in the menu bar.",
-                _ => "and follow the Linux instructions there.",
-            });
-        });
-        ui.label(if os_name() == "Linux" {
-            "2. Get a model by running this in a terminal:"
-        } else {
-            "2. Get a model: in the Ollama app, choose gemma3:4b in the model menu and send it a message to download it, or run this in a terminal:"
-        });
-        copyable(ui, "ollama pull gemma3:4b");
-        ui.add_space(8.0);
-        ui.small("Already use llama.cpp's llama-server or another OpenAI-compatible server? Start it, then continue. About 8 GB of memory is enough for a 4B model. James never downloads or installs anything for you.");
-        ui.small("Some model apps can also forward requests to cloud services. James shows you when a model app says a model runs elsewhere, and never picks such a model for you.");
-        ui.add_space(8.0);
+        ui.small("To stay offline, choose a local model and check the server settings. Some apps can forward requests to the cloud.");
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             if ui.button("Back").clicked() {
                 go(app, SetupStep::Welcome);
@@ -230,10 +260,14 @@ fn model_app(app: &mut JamesApp, ui: &mut egui::Ui) {
                 .clicked()
             {
                 go(app, SetupStep::Connect);
-                app.find_server();
+                app.connection.guide(guide);
+                if guide != LocalProvider::OpenAiCompatible {
+                    app.scan(vec![(guide, guide.default_port())]);
+                }
             }
         });
     });
+    ui.data_mut(|d| d.insert_temp(id, guide));
 }
 
 fn connect(app: &mut JamesApp, ui: &mut egui::Ui) {

@@ -34,17 +34,17 @@ fn palette(dark: bool, high_contrast: bool) -> Palette {
     match (dark, high_contrast) {
         (true, false) => Palette {
             dark,
-            panel: Color32::from_rgb(16, 23, 25),
-            window: Color32::from_rgb(20, 28, 31),
-            field: Color32::from_rgb(11, 16, 18),
-            faint: Color32::from_rgb(25, 34, 38),
-            text: Color32::from_rgb(208, 220, 220),
+            panel: Color32::from_rgb(16, 20, 27),
+            window: Color32::from_rgb(24, 30, 40),
+            field: Color32::from_rgb(13, 17, 23),
+            faint: Color32::from_rgb(33, 41, 53),
+            text: Color32::from_rgb(215, 224, 235),
             strong: Color32::WHITE,
             accent: TEAL,
             on_accent: Color32::from_rgb(4, 20, 20),
             warn: Color32::from_rgb(242, 193, 78),
             error: Color32::from_rgb(255, 122, 122),
-            stroke: Color32::from_rgb(52, 66, 70),
+            stroke: Color32::from_rgb(58, 69, 83),
             stroke_width: 1.0,
         },
         (false, false) => Palette {
@@ -102,6 +102,9 @@ fn visuals(dark: bool, high_contrast: bool) -> Visuals {
     } else {
         Visuals::light()
     };
+    v.window_corner_radius = egui::CornerRadius::same(12);
+    v.menu_corner_radius = egui::CornerRadius::same(9);
+    v.interact_cursor = Some(egui::CursorIcon::PointingHand);
     v.panel_fill = p.panel;
     v.window_fill = p.window;
     v.extreme_bg_color = p.field;
@@ -129,6 +132,7 @@ fn visuals(dark: bool, high_contrast: bool) -> Visuals {
         (&mut v.widgets.active, p.faint),
         (&mut v.widgets.open, p.faint),
     ] {
+        widget.corner_radius = egui::CornerRadius::same(7);
         widget.fg_stroke.color = p.text;
         widget.bg_fill = bg;
         widget.weak_bg_fill = bg;
@@ -189,6 +193,34 @@ pub fn apply(ctx: &egui::Context, prefs: &Preferences) {
     ctx.set_zoom_factor(prefs.text_scale());
 }
 
+/// Use the same mark as the desktop icon. The texture lives with the UI.
+pub fn wordmark(ui: &mut egui::Ui) {
+    let id = egui::Id::new("brand-icon");
+    let icon = ui.data(|data| data.get_temp::<egui::TextureHandle>(id));
+    let icon = icon.or_else(|| {
+        let pixels = crate::app_icon()?;
+        let image = image::RgbaImage::from_raw(pixels.width, pixels.height, pixels.rgba)?;
+        let side = (32.0 * ui.ctx().pixels_per_point())
+            .round()
+            .clamp(24.0, 128.0) as u32;
+        let pixels =
+            image::imageops::resize(&image, side, side, image::imageops::FilterType::Lanczos3);
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [side as usize, side as usize],
+            pixels.as_raw(),
+        );
+        let texture = ui
+            .ctx()
+            .load_texture("James", image, egui::TextureOptions::LINEAR);
+        ui.data_mut(|data| data.insert_temp(id, texture.clone()));
+        Some(texture)
+    });
+    if let Some(icon) = icon {
+        ui.add(egui::Image::new(&icon).fit_to_exact_size(egui::vec2(32.0, 32.0)));
+    }
+    ui.label(egui::RichText::new("James").size(22.0).strong());
+}
+
 /// The accent colour of the active theme.
 pub fn accent(ui: &egui::Ui) -> Color32 {
     ui.visuals().hyperlink_color
@@ -214,6 +246,7 @@ pub fn primary(ui: &egui::Ui, text: &str) -> egui::Button<'static> {
             .color(on_accent(ui)),
     )
     .fill(accent(ui))
+    .stroke(Stroke::NONE)
 }
 
 /// A button for stopping or deleting: clearly marked, never the default.

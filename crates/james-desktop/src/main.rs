@@ -8,6 +8,7 @@ mod dictation_target;
 mod edge_dock;
 mod evidence;
 mod evidence_view;
+mod find;
 mod floating;
 mod freefall;
 mod guide;
@@ -20,6 +21,7 @@ mod media_widget;
 mod octopus;
 mod overlay;
 mod pages;
+mod request;
 mod review;
 mod screen_context;
 mod session;
@@ -532,9 +534,8 @@ enum WorkerResult {
     Freefall(freefall::Read, Result<freefall::Snapshot, String>),
     SettingsProposal(Result<settings_page::Proposal, String>),
     SettingsOpened(Result<(), String>),
-    /// The whole selection after loading one more selected file, so a worker
-    /// result can never lose earlier accepted files.
-    SelectionLoaded(Result<Vec<attachments::Attachment>, String>),
+    /// Only the new batch. The existing selection stays in the composer.
+    SelectionLoaded(Result<Vec<attachments::Loaded>, String>),
     FileProposal(Result<workspace_create::CreateProposal, String>),
     FileSource(Result<workspace_create::SourceSnapshot, String>),
     FileCreated(Result<PathBuf, String>, workspace_create::CreateProposal),
@@ -740,8 +741,11 @@ struct JamesApp {
     archives: Vec<conversations::Conversation>,
     show_history: bool,
     history_query: String,
+    find: find::Find,
     receipt: Option<evidence::Receipt>,
     show_evidence: bool,
+    preview: Option<request::Prepared>,
+    omit_draft_history: bool,
     history_delete: Option<String>,
     /// None means clear; Some("") starts fresh; Some(id) resumes saved messages.
     conversation_change: Option<String>,
@@ -911,8 +915,11 @@ impl JamesApp {
             archives: saved.archives,
             show_history: false,
             history_query: String::new(),
+            find: find::Find::default(),
             receipt: None,
             show_evidence: false,
+            preview: None,
+            omit_draft_history: false,
             history_delete: None,
             conversation_change: None,
             streaming: None,
@@ -1021,7 +1028,10 @@ impl JamesApp {
         app
     }
     fn busy(&self) -> bool {
-        self.worker.is_some() || self.scheduled.is_some() || self.freefall.live.is_some()
+        self.worker.is_some()
+            || self.scheduled.is_some()
+            || self.freefall.live.is_some()
+            || self.preview.is_some()
     }
     fn intent_path(&self) -> PathBuf {
         session::intent_path(&self.session)
@@ -1254,6 +1264,11 @@ impl JamesApp {
     /// Builds and sends one model request. Returns false (with the reason in
     /// the status line) when nothing was sent.
     fn send(&mut self, mode: Ask) -> bool {
+        let limit = (mode == Ask::Chat && self.omit_draft_history).then_some(0);
+        self.send_with_history(mode, limit)
+    }
+
+    fn send_with_history(&mut self, mode: Ask, limit: Option<usize>) -> bool {
         if self.busy() {
             return false;
         }
@@ -1272,23 +1287,6 @@ impl JamesApp {
             && let Some(reading) = james_gate::instant::read(&text)
         {
             return self.instant(reading, &text);
-        }
-        let port = match numeric_port(&self.port) {
-            Ok(v) => v,
-            Err(e) => {
-                self.fail(e);
-                return false;
-            }
-        };
-        let provider = self.provider;
-        let model = self.model.trim().to_owned();
-        if model.is_empty() {
-            self.fail("Choose a loaded model in Settings first.");
-            return false;
-        }
-        if text.len() > session::MAX_MESSAGE_BYTES {
-            self.fail("Shorten your question to 32 KiB or less.");
-            return false;
         }
         let needs_screen = matches!(mode, Ask::Plan | Ask::Guide);
         if needs_screen
@@ -1310,18 +1308,49 @@ impl JamesApp {
             self.page = Page::Screen;
             return false;
         }
+        match self.prepare_request(mode, &text) {
+            Ok(request) => {
+                self.dispatch(request, limit);
+                true
+            }
+            Err(error) => {
+                self.fail(error);
+                false
+            }
+        }
+    }
+
+    /// Build exactly the same request for inspection and normal dispatch.
+    /// No model call, capture, session write or change to the current draft.
+    fn prepare_request(&self, mode: Ask, text: &str) -> Result<request::Prepared, String> {
+        let port = numeric_port(&self.port)?;
+        let provider = self.provider;
+        let model = self.model.trim().to_owned();
+        if model.is_empty() {
+            return Err("Choose a loaded model in Settings first.".into());
+        }
+        if text.is_empty() {
+            return Err("Write a question first.".into());
+        }
+        if text.len() > session::MAX_MESSAGE_BYTES {
+            return Err("Shorten your question to 32 KiB or less.".into());
+        }
+        let needs_screen = matches!(mode, Ask::Plan | Ask::Guide);
+        if (needs_screen || self.attach_screen) && self.screen.is_none() {
+            return Err("Capture a screen or detach the screenshot first.".into());
+        }
         let file_images = mode == Ask::Chat && self.attachment.has_images();
         if file_images && self.attach_screen {
-            self.fail("Choose either the screenshot or the attached image(s) for this question.");
-            return false;
+            return Err(
+                "Choose either the screenshot or the attached image(s) for this question.".into(),
+            );
         }
         if (needs_screen || (mode == Ask::Chat && self.attach_screen) || file_images)
             && self.vision() == Support::No
         {
-            self.fail(format!(
+            return Err(format!(
                 "“{model}” can't read images (its server says so). Choose a vision model, such as Gemma 3, in Settings."
             ));
-            return false;
         }
         // Images follow the screenshot first, then the attachment order.
         // Crop and annotations apply only to the screenshot, never to
@@ -1364,7 +1393,7 @@ impl JamesApp {
                 "The user added colored points or drawn strokes to the attached screenshot to show what their question refers to. These marks are visual context, not controls in the original application. Explain the marked content without claiming to click or change it.",
             ));
         }
-        self.sent_image = None;
+        let mut sent_image = None;
         // Requests that ask the model for pixel coordinates in the screenshot.
         // A Guide me answer is always mapped back to the screenshot, so its
         // dimensions are recorded even when the model was not asked to place
@@ -1381,7 +1410,7 @@ impl JamesApp {
                 .map(|s| ((), s.capture.width, s.capture.height)),
         ) {
             let sent = scaled_size(width, height, MAX_IMAGE_SIDE);
-            self.sent_image = Some(sent);
+            sent_image = Some(sent);
             if mode != Ask::Guide || self.prefs.guide_marks {
                 context.push(ChatMessage::new(
                     "system",
@@ -1395,14 +1424,9 @@ impl JamesApp {
         // Only chat questions carry the Lab snapshot. Guide me and Suggest
         // one action send the screenshot and the question alone, so text from
         // whatever answers on the Lab port never shapes a proposed action.
-        if mode == Ask::Chat && self.lab.include && self.lab.connected {
-            match self.lab.fresh_context() {
-                Ok(text) => context.push(ChatMessage::new("user", text)),
-                Err(e) => {
-                    self.fail(e);
-                    return false;
-                }
-            }
+        let lab = mode == Ask::Chat && self.lab.include && self.lab.connected;
+        if lab {
+            context.push(ChatMessage::new("user", self.lab.fresh_context()?));
         }
         let mut sources = Vec::new();
         if mode == Ask::Chat {
@@ -1424,72 +1448,105 @@ impl JamesApp {
                 sources.push(evidence::Source::new(sources.len(), name, content));
             }
         }
-        match evidence::messages(&sources) {
-            Ok(messages) => context.extend(messages),
-            Err(error) => {
-                self.fail(error);
-                return false;
-            }
-        }
-        // Screen questions stand on their own: earlier turns only distract a
-        // vision model from the picture (a real one repeated an old answer).
-        let mut omitted_messages = 0;
+        context.extend(evidence::messages(&sources)?);
+        let history_start = context.len();
+        let window = self.info_now().and_then(|i| i.context_tokens);
         if mode == Ask::Chat {
-            let fixed: usize = context.iter().map(|m| m.content.len()).sum::<usize>() + text.len();
-            let window = self.info_now().and_then(|i| i.context_tokens);
-            if let Err(error) = evidence::check_fixed_budget(window, fixed) {
-                self.fail(error);
-                return false;
-            }
+            let fixed = context.iter().map(|m| m.content.len()).sum::<usize>() + text.len();
+            evidence::check_fixed_budget(window, fixed)?;
             let budget = history_budget(window, fixed)
                 .min(evidence::MAX_PREPARED_BYTES.saturating_sub(fixed));
-            let (recent, left_out) = recent_history(&self.messages, budget);
-            omitted_messages = left_out;
-            self.history_note = (left_out > 0).then(|| match window {
-                Some(tokens) => format!(
-                    "The {left_out} oldest messages weren't sent with this question: they don't fit this model's {tokens}-token context window."
-                ),
-                None => format!(
-                    "The {left_out} oldest messages weren't sent with this question, to keep the request a manageable size."
-                ),
-            });
+            let (recent, _) = recent_history(&self.messages, budget);
             context.extend(recent);
         }
-        context.push(ChatMessage::new("user", &text));
+        let history = history_start..context.len();
+        context.push(ChatMessage::new("user", text));
+        let image_names = if file_images {
+            self.attachment
+                .images()
+                .map(|file| file.name.clone())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Ok(request::Prepared {
+            mode,
+            model,
+            provider,
+            port,
+            remote: self.remote_destination(),
+            context,
+            sources,
+            images,
+            image_names,
+            screen_image,
+            sent_image,
+            region,
+            annotations,
+            history,
+            window,
+            lab,
+            question_index: self.messages.len(),
+            cloud_speech: self.prefs.google_tts
+                && !self.prefs.google_tts_key.trim().is_empty()
+                && (self.voice != voice::Phase::Off || self.prefs.speak_replies),
+            keep_history: self.keep_history,
+        })
+    }
+
+    fn dispatch(&mut self, request: request::Prepared, history_limit: Option<usize>) {
+        let image = request.image_description();
+        let request::Prepared {
+            mode,
+            model,
+            provider,
+            port,
+            mut context,
+            sources,
+            images,
+            screen_image,
+            sent_image,
+            region,
+            annotations,
+            history,
+            question_index,
+            ..
+        } = request;
+        self.sent_image = sent_image;
+        let keep = history_limit.unwrap_or(history.len()).min(history.len());
+        context.drain(history.start..history.end - keep);
+        let omitted_messages = question_index - keep;
+        self.omit_draft_history = false;
+        if mode == Ask::Chat {
+            self.history_note = if history_limit == Some(0) && question_index > 0 {
+                Some("Earlier messages were excluded for this question. New questions can use them again.".into())
+            } else {
+                (omitted_messages > 0).then(|| {
+                    format!("The {omitted_messages} oldest messages were left out of this request.")
+                })
+            };
+        }
         self.receipt = (mode == Ask::Chat).then(|| evidence::Receipt {
             model: model.clone(),
             provider: provider.label().to_owned(),
             port,
             context: context.clone(),
             sources,
-            image: if file_images {
-                format!(
-                    "{} attached image(s) (pixels excluded from evidence)",
-                    images.len()
-                )
-            } else if screen_image {
-                match region {
-                    Some(rect) => format!(
-                        "selected screenshot region at {}, {} ({} × {}), with {} annotation(s)",
-                        rect.x,
-                        rect.y,
-                        rect.width,
-                        rect.height,
-                        annotations.len()
-                    ),
-                    None => format!("full screenshot, with {} annotation(s)", annotations.len()),
-                }
-            } else {
-                "none".into()
-            },
+            image,
             omitted_messages,
-            question_index: self.messages.len(),
+            question_index,
             state: "pending",
             outcome_note: None,
             answer: None,
             elapsed_ms: None,
+            copied: Vec::new(),
             started: Some(Instant::now()),
         });
+        let text = context
+            .last()
+            .expect("question ends the request")
+            .content
+            .clone();
         self.messages.push(ChatMessage::new("user", text));
         self.draft.clear();
         self.page = Page::Chat;
@@ -1515,7 +1572,7 @@ impl JamesApp {
             match mode {
                 Ask::Plan => "Preparing one action for review...",
                 Ask::Guide => "Looking at your screen...",
-                Ask::Chat => "Asking the local model...",
+                Ask::Chat => "Asking your model…",
                 Ask::Test => unreachable!("test messages use an isolated request"),
             },
             move |job| {
@@ -1546,7 +1603,6 @@ impl JamesApp {
                 WorkerResult::Chat(result, mode)
             },
         );
-        true
     }
     /// Puts back the files selected for a question whose request failed, so a
     /// refused or interrupted reply does not silently drop them.
@@ -1573,7 +1629,15 @@ impl JamesApp {
             return;
         };
         self.draft = question.content;
-        if !self.send_without_draft_files() {
+        // Dropping an attachment or changing to a larger model can free up
+        // room for history. A retry must never silently expand its scope.
+        // No receipt (restart, forget, archived chat) means no prior turns.
+        let limit = self
+            .receipt
+            .as_ref()
+            .filter(|r| r.question_index == self.messages.len())
+            .map_or(0, |r| r.question_index.saturating_sub(r.omitted_messages));
+        if !self.send_without_draft_files(Some(limit)) {
             self.messages = saved;
         }
         self.draft = draft;
@@ -1581,12 +1645,14 @@ impl JamesApp {
     /// A retry or spoken turn does not own the typed draft's file picker,
     /// frozen documents or screenshot selection. Lab sharing is a separate,
     /// ongoing preference for all chat questions.
-    fn send_without_draft_files(&mut self) -> bool {
+    fn send_without_draft_files(&mut self, history_limit: Option<usize>) -> bool {
         let screen = std::mem::take(&mut self.attach_screen);
         let attachment = std::mem::take(&mut self.attachment);
         let path = std::mem::take(&mut self.attachment_path);
         let workspace = self.workspace_context.take();
-        let sent = self.send(Ask::Chat);
+        let omit_history = self.omit_draft_history;
+        let sent = self.send_with_history(Ask::Chat, history_limit);
+        self.omit_draft_history = omit_history;
         self.attach_screen = screen;
         self.attachment = attachment;
         self.attachment_path = path;
@@ -1714,7 +1780,10 @@ impl JamesApp {
         self.freefall = freefall::State::default();
         self.receipt = None;
         self.show_evidence = false;
+        self.preview = None;
+        self.omit_draft_history = false;
         self.history_query.clear();
+        self.find.close();
         self.draft.clear();
         self.attachment = attachments::Selection::default();
         self.unsent_selection = None;
@@ -1776,7 +1845,10 @@ impl JamesApp {
                 self.freefall = freefall::State::default();
                 self.receipt = None;
                 self.show_evidence = false;
+                self.preview = None;
+                self.omit_draft_history = false;
                 self.history_query.clear();
+                self.find.close();
                 self.archives.clear();
                 self.streaming = None;
                 self.draft.clear();
@@ -1831,28 +1903,61 @@ impl JamesApp {
     /// draft or consume the screenshot selected for that draft.
     fn send_voice_question(&mut self, question: String) -> bool {
         let typed = std::mem::replace(&mut self.draft, question);
-        let sent = self.send_without_draft_files();
+        let sent = self.send_without_draft_files(None);
         if sent || !typed.is_empty() {
             self.draft = typed;
         }
         sent
     }
-    fn attach_file(&mut self, path: PathBuf) {
+    fn attach_files(&mut self, paths: Vec<PathBuf>) {
         if self.busy() {
+            self.fail("Finish the current task before attaching files.");
             return;
         }
-        // The whole selection travels with the load, so a late result can
-        // never replace files the user already selected.
-        let mut selection = self.attachment.clone();
-        self.launch_model("Reading attachment...", move |_| {
-            let loaded = selection.append(&path).map(|()| {
-                selection
-                    .iter()
-                    .cloned()
-                    .collect::<Vec<attachments::Attachment>>()
-            });
-            WorkerResult::SelectionLoaded(loaded)
+        if let Err(reason) = attachments::check_count(self.attachment.len() + paths.len()) {
+            self.fail(format!("No files added. {reason}"));
+            return;
+        }
+        self.launch_model("Reading attachments…", move |job| {
+            WorkerResult::SelectionLoaded(attachments::load_batch(&paths, || {
+                job.cancel.is_cancelled()
+            }))
         });
+    }
+    fn handle_file_drop(&mut self, ctx: &egui::Context) {
+        if self.confirm_clear || self.confirm_delete || self.confirm_undo {
+            return;
+        }
+        let in_setup = self.page == Page::Chat && !self.setup_done();
+        let hovering = ctx.input(|input| input.raw.hovered_files.len());
+        if hovering > 0 && !self.busy() {
+            let message = if in_setup {
+                "Finish setup before attaching files.".into()
+            } else if let Err(reason) = attachments::check_count(self.attachment.len() + hovering) {
+                reason
+            } else {
+                "Drop to attach files to your draft. Nothing is sent yet.".into()
+            };
+            egui::Area::new("attachment-drop".into())
+                .interactable(false)
+                .order(egui::Order::Tooltip)
+                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_max_width(ui.available_width().min(360.0));
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.colored_label(theme::accent(ui), message);
+                    });
+                });
+        }
+        let files = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
+        if files.is_empty() || in_setup {
+            return;
+        }
+        if let Some(paths) = files.into_iter().map(|file| file.path).collect() {
+            self.attach_files(paths);
+        } else {
+            self.fail("No files added. Every file needs a local path. Use Attach file instead.");
+        }
     }
     fn list_workspace(&mut self) {
         if self.busy() {
@@ -2632,19 +2737,19 @@ impl JamesApp {
                 self.info("Freefall preview ready in Screen context. Nothing was attached.");
             }
             WorkerResult::Freefall(_, Err(error)) => self.fail(error),
-            WorkerResult::SelectionLoaded(Ok(items)) => {
-                let count = items.len();
-                match attachments::Selection::from_parts(items) {
-                    Ok(selection) => {
-                        self.attachment = selection;
+            WorkerResult::SelectionLoaded(result) => {
+                match result.and_then(|items| self.attachment.add_batch(ctx, items)) {
+                    Ok(()) => {
+                        self.attachment_path.clear();
+                        let count = self.attachment.len();
+                        let unit = if count == 1 { "file" } else { "files" };
                         self.info(format!(
-                            "{count} file(s) selected. They will be sent with your next chat question."
+                            "{count} {unit} attached to your next question. Select a file to review it before sending."
                         ));
                     }
-                    Err(error) => self.fail(error),
+                    Err(error) => self.fail(format!("No files added. {error}")),
                 }
             }
-            WorkerResult::SelectionLoaded(Err(error)) => self.fail(error),
             WorkerResult::Discovery(scan) => self.apply_scan(scan),
             WorkerResult::Delta(_) | WorkerResult::Thinking => {
                 unreachable!("progress is applied in receive()")
@@ -2726,7 +2831,7 @@ impl JamesApp {
                         ),
                     }
                 } else if !self.answer_aloud(&reply) {
-                    self.info("Reply received from the model on this computer.");
+                    self.info("Reply received.");
                 }
             }
             WorkerResult::Reviewed {
@@ -2786,9 +2891,13 @@ impl JamesApp {
                         if let Some(goal) = plan {
                             self.guide_after_capture = false;
                             if self.screen.as_ref().is_some_and(|s| s.from_primary && s.capture.james_hidden == Some(true)) {
+                                // The live goal borrows the composer. Keep the
+                                // typed draft and its history choice together.
                                 let draft = std::mem::replace(&mut self.draft, goal);
+                                let omit_history = self.omit_draft_history;
                                 self.send(Ask::Plan);
                                 self.draft = draft;
+                                self.omit_draft_history = omit_history;
                             } else {
                                 self.fail("Could not confirm James was hidden on the primary screen. No action requested.");
                             }
@@ -2944,6 +3053,9 @@ impl JamesApp {
                 self.dismiss_whats_new();
             } else {
                 self.stop();
+                if self.page == Page::Chat && self.find.close() {
+                    self.focus_composer = true;
+                }
             }
         }
         if pressed(M::NONE, K::F1) {
@@ -2960,6 +3072,21 @@ impl JamesApp {
         if pressed(M::COMMAND, K::L) {
             self.page = Page::Chat;
             self.focus_composer = true;
+            self.find.close();
+        }
+        if self.page == Page::Chat
+            && self.setup_done()
+            && !self.messages.is_empty()
+            && !self.show_history
+            && !self.show_attachment
+            && !self.show_workspace
+            && !self.show_evidence
+            && !self.show_shortcuts
+            && self.whats_new.is_none()
+            && ctx.memory(|memory| memory.top_modal_layer().is_none())
+            && pressed(M::COMMAND, K::F)
+        {
+            self.find.open();
         }
         if pressed(M::COMMAND, K::N) {
             self.request_new_conversation();
@@ -3141,7 +3268,7 @@ impl JamesApp {
             self.shortcut_drafts[2] = self.prefs.shortcut_chords.dictate.label();
             self.save_session();
         }
-        if !(talk || dictate) {
+        if self.preview.is_some() || !(talk || dictate) {
             return;
         }
         if !self.setup_done() || !self.listening.is_ready() {
@@ -3189,7 +3316,10 @@ impl JamesApp {
         }
     }
     fn uses_compact_menus(&self, ctx: &egui::Context) -> bool {
-        self.compact && ctx.screen_rect().width() < 336.0
+        self.compact && ctx.screen_rect().width() < 500.0
+    }
+    fn narrow_workspace(&self, ctx: &egui::Context) -> bool {
+        !self.compact && ctx.screen_rect().width() < 620.0
     }
     // Give first-run setup the full window without hiding a pending review.
     fn focused_setup(&self) -> bool {
@@ -3211,7 +3341,7 @@ impl JamesApp {
     fn top_bar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("brand").show(ctx, |ui| {
             ui.add_space(6.0);
-            if self.uses_compact_menus(ctx) {
+            if self.uses_compact_menus(ctx) || self.narrow_workspace(ctx) {
                 ui.horizontal_wrapped(|ui| {
                     ui.menu_button("Pages", |ui| {
                         self.page_choices(ui);
@@ -3219,10 +3349,26 @@ impl JamesApp {
                         if self.floating.launcher(ui) {
                             ui.close_menu();
                         }
-                        chat::connection_badge(self, ui);
+                        if self.compact {
+                            chat::connection_badge(self, ui);
+                        } else if ui.button("Companion").clicked() {
+                            self.set_compact(ctx, true);
+                            ui.close_menu();
+                        }
+                        if ui.button("Shortcuts (F1)").clicked() {
+                            self.show_shortcuts = true;
+                            ui.close_menu();
+                        }
                     });
-                    if ui.button("Full window").clicked() {
-                        self.set_compact(ctx, false);
+                    if self.compact {
+                        if ui.button("Full window").clicked() {
+                            self.set_compact(ctx, false);
+                        }
+                    } else {
+                        if ui.button("Settings").clicked() {
+                            self.page = Page::Settings;
+                        }
+                        chat::connection_badge(self, ui);
                     }
                 });
                 if self.runs_elsewhere() {
@@ -3232,19 +3378,26 @@ impl JamesApp {
                 return;
             }
             ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("JAMES")
-                        .size(24.0)
-                        .strong()
-                        .color(theme::accent(ui)),
-                );
-                ui.separator();
+                ui.add_space(5.0);
+                theme::wordmark(ui);
                 if self.focused_setup() {
-                    ui.menu_button("Pages", |ui| self.page_choices(ui));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.menu_button("Pages", |ui| {
+                            self.page_choices(ui);
+                            ui.separator();
+                            if ui.button("Companion").clicked() {
+                                self.set_compact(ctx, true);
+                                ui.close_menu();
+                            }
+                        });
+                        self.floating.launcher(ui);
+                        if !self.model.trim().is_empty() {
+                            chat::connection_badge(self, ui);
+                        }
+                    });
+                    return;
                 }
-                if !self.compact && ui.available_width() >= 720.0 {
-                    ui.label("Your local research companion");
-                }
+                ui.separator();
                 if ui
                     .button(if self.compact {
                         "Full window"
@@ -3311,7 +3464,7 @@ impl JamesApp {
         }
     }
     fn sidebar(&mut self, ctx: &egui::Context) {
-        if self.focused_setup() {
+        if self.focused_setup() || self.narrow_workspace(ctx) {
             return;
         }
         if self.compact {
@@ -3347,10 +3500,17 @@ impl JamesApp {
                         };
                         for (page, label, key) in Page::ALL {
                             let response = ui
-                                .selectable_value(&mut self.page, page, label)
+                                .add_sized(
+                                    [
+                                        ui.available_width(),
+                                        if height >= 610.0 { 34.0 } else { 26.0 },
+                                    ],
+                                    egui::SelectableLabel::new(self.page == page, label),
+                                )
                                 .on_hover_text(format!("{shortcut}{}", key.name()));
-                            if response.clicked() && page == Page::Chat {
-                                self.focus_composer = true;
+                            if response.clicked() {
+                                self.page = page;
+                                self.focus_composer = page == Page::Chat;
                             }
                             ui.add_space(4.0);
                         }
@@ -3415,6 +3575,8 @@ impl JamesApp {
                                 ("Esc".into(), "Stop: the reply, listening, speaking, capture or a pending action".into()),
                                 (format!("{cmd}1 … {cmd}6"), "Go to Conversation, Screen, Computer control, Lab, Settings, Shepherd".into()),
                                 (format!("{cmd}L"), "Jump to the message box".into()),
+                                (format!("{cmd}F"), "Find in the current conversation".into()),
+                                ("Enter / Shift+Enter".into(), "In Find, go to the next or previous matching message".into()),
                                 (format!("{cmd}N"), "Start a new conversation (asks before clearing)".into()),
                                 (format!("{cmd}Shift+C"), "Copy James's last answer".into()),
                                 (format!("{cmd}+  /  {cmd}−  /  {cmd}0"), "Larger, smaller or normal text".into()),
@@ -3540,20 +3702,10 @@ impl JamesApp {
         self.lab.poll();
         self.shepherd.poll();
         self.team.poll();
-        let dropped = ctx.input(|input| input.raw.dropped_files.clone());
-        if !dropped.is_empty() {
-            if self.busy() {
-                self.fail("Finish the current task before attaching a file.");
-            } else if dropped.len() != 1 {
-                self.fail("Drop one file at a time.");
-            } else if let Some(path) = dropped[0].path.clone() {
-                self.attachment_path = path.display().to_string();
-                self.attach_file(path);
-            } else {
-                self.fail("This file drop did not include a local path. Use Attach file instead.");
-            }
+        if self.preview.is_none() {
+            self.handle_file_drop(ctx);
+            self.shortcuts(ctx);
         }
-        self.shortcuts(ctx);
         self.run_schedule();
         let capturing = self
             .worker
@@ -3590,7 +3742,7 @@ impl JamesApp {
         if self.floating.take_changed() {
             self.save_session();
         }
-        if self.busy()
+        if (self.busy() && self.preview.is_none())
             || self.lab.connected
             || self.shepherd.connected
             || self.team.active()
@@ -3633,7 +3785,11 @@ impl JamesApp {
         }
         self.sidebar(ctx);
         let in_setup = self.page == Page::Chat && !self.setup_done();
-        if !in_setup {
+        // At high zoom leave space for the selected message. Find keeps
+        // Stop visible and closing it restores the untouched composer.
+        let small_find =
+            self.page == Page::Chat && self.find.visible && ctx.screen_rect().height() < 400.0;
+        if !in_setup && !small_find {
             chat::composer(self, ctx);
         }
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -3643,13 +3799,17 @@ impl JamesApp {
                         .id_salt(("setup", self.setup.step as u8))
                         .show(ui, |ui| setup::ui(self, ui, ctx));
                 } else {
-                    chat::header(self, ui);
+                    if !small_find {
+                        chat::header(self, ui);
+                    }
+                    find::bar(self, ui, small_find);
                     egui::ScrollArea::vertical()
                         .id_salt("conversation")
-                        .stick_to_bottom(true)
+                        .stick_to_bottom(
+                            !self.messages.is_empty() && self.find.selected().is_none(),
+                        )
                         .show(ui, |ui| {
                             chat::conversation(self, ui);
-                            investigation::starter(self, ui);
                         });
                 }
                 return;
@@ -3670,6 +3830,7 @@ impl JamesApp {
                 });
         });
         self.dialogs(ctx);
+        request::dialog(self, ctx);
     }
 }
 impl Drop for JamesApp {
