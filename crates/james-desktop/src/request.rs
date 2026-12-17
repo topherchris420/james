@@ -126,6 +126,7 @@ impl Prepared {
         if !self.sources.is_empty() || !self.images.is_empty() || self.lab {
             ui.separator();
             ui.label(RichText::new("Shared context").strong());
+            crate::comparison::sources(ui, &self.sources);
             for source in &self.sources {
                 egui::CollapsingHeader::new(format!(
                     "{}  ·  {}  ·  {} lines",

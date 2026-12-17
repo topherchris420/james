@@ -278,9 +278,11 @@ impl Selection {
     }
 
     /// All text items, in selection order.
-    pub fn texts(&self) -> impl Iterator<Item = &Attachment> {
-        self.iter()
-            .filter(|item| matches!(item.content, Content::Text(_)))
+    pub fn texts(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.iter().filter_map(|file| match &file.content {
+            Content::Text(text) => Some((file.name.as_str(), text.as_str())),
+            Content::Image(_) => None,
+        })
     }
 
     /// All image items, in selection order.
@@ -386,7 +388,7 @@ mod tests {
         std::fs::remove_file(empty).unwrap();
         assert!(error.contains("no text content"), "{error}");
         assert_eq!(selection.len(), 1);
-        assert!(selection.texts().next().unwrap().name == "good.txt");
+        assert_eq!(selection.texts().next(), Some(("good.txt", "kept")));
     }
 
     #[test]
@@ -432,10 +434,7 @@ mod tests {
         assert_eq!(
             selection
                 .texts()
-                .map(|file| match &file.content {
-                    Content::Text(value) => value.len(),
-                    Content::Image(_) => unreachable!(),
-                })
+                .map(|(_, value)| value.len())
                 .sum::<usize>(),
             MAX_TOTAL_TEXT_BYTES
         );

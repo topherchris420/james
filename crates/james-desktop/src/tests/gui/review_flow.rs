@@ -164,10 +164,8 @@ fn copied_lines_make_uncited_text_traceable_without_inventing_citations() {
     frames(&mut h, 5);
     h.get_by_label("Attach matching line").click();
     frames(&mut h, 3);
-    let text = &h.state().attachment.texts().next().unwrap().content;
-    assert!(
-        matches!(text, attachments::Content::Text(t) if t.starts_with("Trial B:") && !t.contains("Trial A"))
-    );
+    let (_, text) = h.state().attachment.texts().next().unwrap();
+    assert!(text.starts_with("Trial B:") && !text.contains("Trial A"));
     assert!(!h.state().busy());
 }
 

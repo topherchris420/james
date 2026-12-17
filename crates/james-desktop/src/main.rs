@@ -2,6 +2,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 mod attachments;
 mod chat;
+mod comparison;
 mod connection;
 mod conversations;
 mod dictation_target;
@@ -1320,6 +1321,16 @@ impl JamesApp {
         }
     }
 
+    // Attachments precede workspace files in both the local comparison
+    // and the numbered sources prepared for the model.
+    fn draft_documents(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.attachment.texts().chain(
+            self.workspace_context
+                .iter()
+                .flat_map(|snapshot| snapshot.files()),
+        )
+    }
+
     /// Build exactly the same request for inspection and normal dispatch.
     /// No model call, capture, session write or change to the current draft.
     fn prepare_request(&self, mode: Ask, text: &str) -> Result<request::Prepared, String> {
@@ -1428,26 +1439,14 @@ impl JamesApp {
         if lab {
             context.push(ChatMessage::new("user", self.lab.fresh_context()?));
         }
-        let mut sources = Vec::new();
-        if mode == Ask::Chat {
-            for attachment in self.attachment.texts() {
-                let attachments::Content::Text(content) = &attachment.content else {
-                    continue;
-                };
-                sources.push(evidence::Source::new(
-                    sources.len(),
-                    &attachment.name,
-                    content,
-                ));
-            }
-        }
-        if mode == Ask::Chat
-            && let Some(snapshot) = &self.workspace_context
-        {
-            for (name, content) in snapshot.files() {
-                sources.push(evidence::Source::new(sources.len(), name, content));
-            }
-        }
+        let sources = if mode == Ask::Chat {
+            self.draft_documents()
+                .enumerate()
+                .map(|(index, (name, text))| evidence::Source::new(index, name, text))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         context.extend(evidence::messages(&sources)?);
         let history_start = context.len();
         let window = self.info_now().and_then(|i| i.context_tokens);

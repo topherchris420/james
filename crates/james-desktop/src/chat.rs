@@ -560,18 +560,17 @@ fn starters(app: &mut JamesApp, ui: &mut egui::Ui) {
         if ui.add(theme::primary(ui, "Connect a model")).clicked() {
             app.page = Page::Settings;
         }
+        crate::comparison::draft(ui, app);
         return;
     }
-    let documents = app.attachment.texts().count()
-        + app
-            .workspace_context
-            .as_ref()
-            .map_or(0, |w| w.files().count());
+    let documents = app.draft_documents().count();
     let visual = app.attach_screen || app.attachment.has_images();
     if documents > 0 || visual {
         ui.label("Your selection is ready. Choose a question to edit, then review what goes to your model.");
         let mut prompts = Vec::new();
-        if documents > 1 {
+        if documents == 2 {
+            prompts.push(("Compare sources", "Compare the attached sources line by line. Quote each changed line exactly, with a citation like [S1:L1]. Then explain in one short sentence what changed from the first source to the second."));
+        } else if documents > 2 {
             prompts.push(("Compare sources", "Compare the attached sources. List agreements, contradictions and gaps. Cite the exact lines from each source for every comparison."));
         }
         if documents > 0 {
@@ -583,6 +582,7 @@ fn starters(app: &mut JamesApp, ui: &mut egui::Ui) {
             prompts.push(("What should I try?", "Look at the attached image. Explain what might be happening, then suggest one safe next step I can take and how to check the result."));
         }
         prompt_buttons(app, ui, &prompts);
+        crate::comparison::draft(ui, app);
         return;
     }
     ui.label("Write a question below, drop files here or choose a prompt to edit.");

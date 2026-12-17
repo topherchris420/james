@@ -11,6 +11,12 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- **[Compare text locally](docs/GETTING_STARTED.md#compare-two-documents)**
+  shows changed lines from two documents, even without a model connected.
+  In a blank conversation, drop both files and step through the changes.
+  You can also compare them in Review and below the model's answer.
+- Linux packages now set explicit directory and metadata permissions so
+  builds work with a restrictive file creation mask such as `077`.
 - **[Review before sending](docs/REQUEST_EVIDENCE.md#review-before-sending)** shows
   the model, destination, sources, images and prepared messages. Leave earlier
   messages out of this draft and its retries. James checks for changes again

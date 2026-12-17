@@ -11,6 +11,7 @@ use std::sync::PoisonError;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 mod attachment_flow;
+mod comparison_flow;
 mod find_flow;
 mod freefall_flow;
 mod investigation_flow;

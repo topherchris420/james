@@ -79,6 +79,7 @@ pub fn answer(app: &mut JamesApp, ui: &mut egui::Ui, index: usize) {
                 }
             });
         }
+        crate::comparison::sources(ui, &receipt.sources);
         crate::investigation::comparison(ui, &receipt.sources);
         // Keep the snapshot accessible even if the model ignored the citation
         // instructions. The user's range is separate from model references.
