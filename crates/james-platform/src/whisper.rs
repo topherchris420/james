@@ -270,7 +270,9 @@ pub fn dictate(
         let mut command = Command::new(&path);
         command.args(recorder.args);
         match record(command, limits, cancel)? {
-            Capture::Speech(pcm) => return transcribe(&program, &model, &pcm, cancel),
+            Capture::Speech(pcm) => {
+                return transcribe(Command::new(&program), &model, &pcm, cancel);
+            }
             Capture::Silence => return Ok(String::new()),
             // This recorder could not open the microphone; try the next one.
             Capture::NoAudio => silent.push(recorder.tool),
@@ -304,7 +306,7 @@ fn record(mut command: Command, limits: Limits, cancel: &Cancellation) -> Result
 }
 
 fn transcribe(
-    program: &Path,
+    mut command: Command,
     model: &Path,
     pcm: &[i16],
     cancel: &Cancellation,
@@ -323,7 +325,6 @@ fn transcribe(
         let path = dir.join("utterance.wav");
         std::fs::write(&path, &audio)
             .map_err(|e| Error::Failed(format!("Cannot prepare audio for whisper.cpp: {e}")))?;
-        let mut command = Command::new(program);
         command
             .arg("-m")
             .arg(model)
@@ -346,7 +347,6 @@ fn transcribe(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
@@ -361,11 +361,13 @@ mod tests {
         dir
     }
 
-    fn script(dir: &Path, body: &str) -> PathBuf {
-        let path = dir.join("fake-whisper");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        path
+    // Running a just-written script can race another test's fork on Linux
+    // (ETXTBSY). Pass a fixed fixture to the existing shell instead. The
+    // production command still launches whisper.cpp directly, without a shell.
+    fn fake_whisper(body: &'static str) -> Command {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", body, "fake-whisper"]);
+        command
     }
 
     fn speech() -> Vec<u8> {
@@ -431,15 +433,14 @@ mod tests {
     fn transcription_uses_a_private_wav_that_is_deleted() {
         let dir = scratch("transcribe");
         // Arguments: -m MODEL -f WAV ... — check the WAV, report its path.
-        let fake = script(
-            &dir,
+        let fake = fake_whisper(
             r#"[ "$1" = "-m" ] && [ "$3" = "-f" ] || exit 2
 head -c 4 "$4" | grep -q RIFF || exit 3
 printf ' [BLANK_AUDIO]\n %s\n' "$4""#,
         );
         let model = dir.join("ggml-base.en.bin");
         std::fs::write(&model, b"model").unwrap();
-        let out = transcribe(&fake, &model, &[0, 1, 2, 3], &Cancellation::default()).unwrap();
+        let out = transcribe(fake, &model, &[0, 1, 2, 3], &Cancellation::default()).unwrap();
         assert!(out.ends_with("utterance.wav"), "{out}");
         assert!(!Path::new(&out).exists(), "temporary audio must be deleted");
         std::fs::remove_dir_all(dir).unwrap();
@@ -448,10 +449,10 @@ printf ' [BLANK_AUDIO]\n %s\n' "$4""#,
     #[test]
     fn whisper_failures_are_explained() {
         let dir = scratch("fail");
-        let fake = script(&dir, "echo 'failed to load model' >&2; exit 1");
+        let fake = fake_whisper("echo 'failed to load model' >&2; exit 1");
         let model = dir.join("ggml-tiny.bin");
         std::fs::write(&model, b"model").unwrap();
-        let err = transcribe(&fake, &model, &[0; 32], &Cancellation::default()).unwrap_err();
+        let err = transcribe(fake, &model, &[0; 32], &Cancellation::default()).unwrap_err();
         assert_eq!(err.to_string(), "whisper.cpp: failed to load model");
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -459,7 +460,8 @@ printf ' [BLANK_AUDIO]\n %s\n' "$4""#,
     #[test]
     fn explicit_settings_win_and_are_validated() {
         let dir = scratch("settings");
-        let fake = script(&dir, "exit 0");
+        let fake = dir.join("my-whisper");
+        std::fs::write(&fake, b"fixture").unwrap();
         let model = dir.join("my-model.bin");
         std::fs::write(&model, b"model").unwrap();
         let config = VoiceConfig {
