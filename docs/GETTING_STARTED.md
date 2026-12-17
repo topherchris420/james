@@ -229,13 +229,24 @@ the room to 407 and leave the day and time alone. Save each as a text file.
 1. Open a blank conversation and drop both files onto James together.
    Click a file name to inspect the copy James loaded. Use the numbered
    buttons to switch files, **Remove** to drop one, or **Done** to return.
-2. Choose **Compare sources** and edit the draft. Try “Which detail changed?
-   Quote each version and cite the lines.” Open **Review** beside **Send**
-   (under **Tools** in a narrow window). Check the model and expand each
-   source. **Prepared text** shows the instructions and messages in order.
-3. Choose **Send this request**. Under **Check the sources**, look for the
+2. Expand **Compare text locally**. You should see 402 and 407 highlighted,
+   with the file names and line numbers. This works without a model after
+   **Skip setup and use Settings**. For longer revisions, move between
+   changes with **Next change** and **Previous change**.
+3. If you have a model connected, choose **Compare sources**. Open **Review**
+   beside **Send** (under **Tools** in a narrow window). Check the model and
+   source order. **Prepared text** shows the instructions and messages.
+4. Choose **Send this request**. Under **Check the sources**, look for the
    two different rooms. Open a reference to check the source line. If the
    model missed it, expand **Read** and attach that passage to a follow-up.
+
+The local comparison uses exactly two selected text sources in request
+order. It compares extracted lines, ignoring line endings and original
+document formatting. A single changed line highlights the span between
+its common beginning and end. Large differences may group matching lines
+together. The preview shows up to 12 lines per side of a change and tells
+you when there is more. Open the full source to read the rest.
+[See how a small model handled this example](VALIDATION.md#comparing-two-documents-2026-12-17).
 
 When you ask a follow-up, clear **Include earlier messages** in Review to
 keep the earlier conversation out of that question. Reattach any source you

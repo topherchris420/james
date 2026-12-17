@@ -7,6 +7,50 @@ newest first. [END_USER_READINESS.md](END_USER_READINESS.md) turns it into a
 score and release classification; [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md)
 lists the scenarios still to run.
 
+## Comparing two documents (2026-12-17)
+
+Development build [`a5f7cf7`](https://github.com/topherchris420/james/commit/a5f7cf76bc90c3c1636f8096ef22aabd6145846a).
+The [two-document walkthrough](GETTING_STARTED.md#compare-two-documents)
+uses the same Qwen and llama.cpp configuration as the first conversation
+below. A disposable headless test drove the desktop controls. It dropped
+`original.txt` and `revised.txt`, chose **Compare sources**, opened the local
+comparison, reviewed the request and sent it.
+
+| File | Only line in the file | Resolved reference |
+| --- | --- | --- |
+| original.txt | We meet in room 402 on Friday at 11. | `[S1:L1]` |
+| revised.txt | We meet in room 407 on Friday at 11. | `[S2:L1]` |
+
+**What changed.** In the initial run, a general request for agreements,
+contradictions and gaps plus a question about the change elicited a false
+claim that the date differed. The answer had no source references. Four
+prompt variants were tried on the same example. The new two-document
+starter asks for exact quotes and gives a citation example. With that
+starter, the model quoted both lines, named the room change correctly
+and gave three sentences of explanation despite the one-sentence request.
+This is a single example used to select the prompt. It cannot estimate
+accuracy on other documents.
+
+The local comparison runs independently of the answer. The
+`comparison_flow` GUI tests check navigation between changes without
+a model, request counts, original source order and clearing the comparison.
+The unit tests check repeated lines, insertions, deletions, Unicode text
+and the bounded fallback for large changes.
+
+**Build checks.** On Debian 13 x86-64, 518 workspace tests passed and
+four were skipped by default. The live llama.cpp and synthetic Freefall
+checks passed separately. Formatting, strict Clippy on Linux and for
+Windows x64 and macOS arm64 targets, and the Rust 1.88 desktop build
+check passed.
+
+**Linux packaging.** With `umask 077`, the original script produced a
+private Debian control directory and `dpkg-deb` rejected it. After the
+mode fix, both archive checksums passed. The extracted binaries matched
+the release build and reported their version. The portable installer
+installed, reinstalled and uninstalled in an isolated home, preserving
+the synthetic session byte for byte. The local packages require glibc 2.39.
+This run extracted the Debian archive without installing it system-wide.
+
 ## First conversation (2026-12-17)
 
 Development build [`b762451`](https://github.com/topherchris420/james/commit/b7624511edcf39908c061b77db347cb11966b3fb).

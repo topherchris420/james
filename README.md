@@ -80,7 +80,7 @@ Explore with a model of your choosing, influence the inquiry by selecting which 
 <img src="docs/assets/marketing/james-inspect.webp" alt="Ask. Inspect. Decide. A closer look at every answer. Concept artwork of three translucent glass document layers on graphite." width="1200" />
 </p>
 
-**Try it with two versions of the same document** *(development build)*. Drop both files into a blank conversation and choose **Compare sources**. Open **Review** to check the model, source lines and prepared messages. You can leave earlier messages out of a follow-up and still keep the conversation on screen. [Walk through the controls](docs/GETTING_STARTED.md#compare-two-documents).
+**Try it with two versions of the same document** *(development build)*. Drop both files into a blank conversation and expand **Compare text locally**. James highlights changed lines without calling a model. For a second opinion, choose **Compare sources** and open **Review** to check the model, source lines and prepared messages before sending. [Walk through the controls](docs/GETTING_STARTED.md#compare-two-documents).
 
 [Connect your model](docs/GETTING_STARTED.md#if-you-built-the-latest-source) · [See what Review includes](docs/REQUEST_EVIDENCE.md#review-before-sending) · [Read the Linux test results](docs/VALIDATION.md#first-conversation-2026-12-17)
 
