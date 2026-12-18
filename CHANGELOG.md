@@ -11,6 +11,12 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+## 0.4.0-preview.8 — 2026-12-18
+
+This developer preview includes the James side of Freefall Live Guide. Freefall
+and a compatible local vision model are separate installs. The film shows
+a development run on a Linux virtual display, not packaged pairing on all platforms.
+
 - **[Compare text locally](docs/GETTING_STARTED.md#compare-two-documents)**
   shows changed lines from two documents, even without a model connected.
   In a blank conversation, drop both files and step through the changes.
