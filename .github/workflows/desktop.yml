@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   desktop:
-    if: github.event_name != 'create' || github.ref == 'refs/heads/release/v0.4.0-preview.7'
+    if: github.event_name != 'create' || github.ref == 'refs/heads/release/v0.4.0-preview.8'
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +124,29 @@ jobs:
           }
           try { ./scripts/build-installer.ps1 -SkipBuild -IsccPath './target/tools/inno-6.4.3/tools/ISCC.exe' }
           finally { if ($env:WINDOWS_CERTIFICATE_PFX) { Remove-Item -LiteralPath $env:WINDOWS_CERTIFICATE_PFX -Force } }
+      - name: Smoke-test the Windows installer payload
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem target/installer/*-windows-x64-setup.exe)
+          $portable = @(Get-ChildItem target/installer/*-windows-x64-portable.exe)
+          if ($setup.Count -ne 1 -or $portable.Count -ne 1) { throw 'Expected exactly one installer and portable binary.' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'james-installer-smoke'
+          $log = Join-Path $env:RUNNER_TEMP 'james-installer-smoke.log'
+          $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installDir`" /LOG=`"$log`""
+          $run = Start-Process -FilePath $setup[0].FullName -ArgumentList $arguments -Wait -PassThru
+          if ($run.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 60 }
+            throw "Installer exited with $($run.ExitCode)."
+          }
+          $installed = Join-Path $installDir 'james.exe'
+          $notices = Join-Path $installDir 'THIRD-PARTY-NOTICES.txt'
+          if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $portable[0].FullName).Hash) {
+            throw 'Installed binary does not match the portable build.'
+          }
+          if (-not (Select-String -LiteralPath $notices -Pattern '^eframe ' -Quiet)) {
+            throw 'Installed third-party notices are missing eframe.'
+          }
       - name: Upload Windows installer and portable executable
         if: matrix.os == 'windows-latest'
         uses: actions/upload-artifact@v4
@@ -136,7 +159,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   linux-package:
-    if: github.event_name != 'create' || github.ref == 'refs/heads/release/v0.4.0-preview.7'
+    if: github.event_name != 'create' || github.ref == 'refs/heads/release/v0.4.0-preview.8'
     # Built on Ubuntu 22.04: a binary built on a newer system requires that
     # system's glibc and would not start on Ubuntu 22.04, Mint 21 or Debian 12.
     # Run directly on Jammy to use the runner's network for package downloads.
@@ -217,7 +240,7 @@ jobs:
     # One explicit release branch may create the tag via CI (for sessions that cannot push tags).
     if: |
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
-      (github.event_name == 'create' && github.ref == 'refs/heads/release/v0.4.0-preview.7')
+      (github.event_name == 'create' && github.ref == 'refs/heads/release/v0.4.0-preview.8')
     needs: [desktop, linux-package]
     runs-on: ubuntu-latest
     permissions:

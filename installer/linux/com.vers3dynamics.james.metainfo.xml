@@ -45,6 +45,11 @@
     <display_length compare="ge">760</display_length>
   </requires>
   <releases>
+    <release version="0.4.0~preview.8" type="development" date="2026-12-18">
+      <description>
+        <p>Local document comparison, clearer first-run model setup, and optional Freefall Live Guide with separately installed Freefall and a compatible local vision model.</p>
+      </description>
+    </release>
     <release version="0.4.0~preview.7" type="development" date="2026-12-15">
       <description>
         <p>Instant actions for simple requests such as "press enter" without a model, plain-language risk cautions on the review card, refusal of destructive shell typing proposed by a model, and unreadable saved sessions kept rather than overwritten. Developer preview; validation limitations remain.</p>

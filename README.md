@@ -11,7 +11,7 @@
 [![Core CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/ci.yml?branch=main&style=flat-square&label=core%20CI)](https://github.com/topherchris420/james/actions/workflows/ci.yml)
 [![Desktop CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/desktop.yml?branch=main&style=flat-square&label=desktop%20CI)](https://github.com/topherchris420/james/actions/workflows/desktop.yml)
 
-**[Download James ↓](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)** &nbsp;·&nbsp; **[Set up in 3 steps →](#get-started)** &nbsp;·&nbsp; [See what it does](#meet-your-desktop-companion) &nbsp;·&nbsp; [Build from source](#build-from-source)
+**[Download the current preview ↓](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)** &nbsp;·&nbsp; **[Set up in 3 steps →](#get-started)** &nbsp;·&nbsp; [See what it does](#meet-your-desktop-companion) &nbsp;·&nbsp; [Build from source](#build-from-source)
 
 Windows · macOS · Linux &nbsp;/&nbsp; Native Rust &nbsp;/&nbsp; No account. No telemetry. Free.
 
@@ -21,7 +21,7 @@ Windows · macOS · Linux &nbsp;/&nbsp; Native Rust &nbsp;/&nbsp; No account. No
 
 **Can you see a sound?** &nbsp; **[▶ Watch the film with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4) · [Visual transcript](docs/assets/marketing/README.md#can-you-see-a-sound) · 48.5 s · 1080p
 
-<sub>The silent preview shows James reading a button as its label changes. The full film opens with illustrated sand patterns and a scripted chat, then shows the <a href="docs/FREEFALL.md#live-guide">Freefall live guide</a> running in the development build.</sub>
+<sub>The silent preview shows James reading a button as its label changes. The full film opens with illustrated sand patterns and a scripted chat, then shows the <a href="docs/FREEFALL.md#live-guide">Freefall live guide</a> running in the development build. Freefall is not included in the preview.7 download. <a href="docs/FREEFALL.md#connect-once-for-this-conversation">See the separate Freefall setup</a>.</sub>
 
 </div>
 
