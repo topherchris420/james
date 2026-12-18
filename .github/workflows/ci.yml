@@ -2,6 +2,9 @@ name: Core Rust contracts
 on:
   push:
   pull_request:
+  # Lets a maintainer start these checks again from the Actions tab, for
+  # example when a hosted runner was never assigned and the job was cancelled.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
