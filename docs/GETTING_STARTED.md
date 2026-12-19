@@ -65,45 +65,31 @@ answer separately. [How to use an excerpt in a follow-up](REQUEST_EVIDENCE.md#fo
 Download James from the [**Releases page**](https://github.com/topherchris420/james/releases).
 Open the newest release and, under **Assets**, pick the file for your computer.
 
-James is free and open source, but its downloads are **not code-signed yet**.
-Your computer will warn you the first time you open it. The steps below show
-how to get past that warning.
+**Verify the download before opening it.** Windows packages are unsigned, and the Mac app is not notarized. If your device shows a security warning or blocks James, stop and leave its protections on. The Windows portable build follows the same rule.
 
-<details>
-<summary><b>Optional: check that your download is genuine</b></summary>
+- On Windows, run `Get-FileHash <file> -Algorithm SHA256` in PowerShell.
+- On macOS or Linux, run `shasum -a 256 <file>`.
+- Compare the result with the entry for that exact file in `SHA256SUMS.txt`
+  under **Assets** on the same release page. If it doesn't match, do not open
+  the file.
+- Optionally, use the [GitHub CLI](https://cli.github.com/) to verify build
+  provenance: `gh attestation verify <file> --repo topherchris420/james`.
 
-- Compare its SHA-256 checksum with the line for that file in `SHA256SUMS.txt`
-  on the same release page. On Windows, run `Get-FileHash <file>` in PowerShell;
-  on a Mac or Linux, `shasum -a 256 <file>`.
-- With the [GitHub CLI](https://cli.github.com/), `gh attestation verify <file>
-  --repo topherchris420/james` confirms the file was built by this project's
-  release workflow.
-
-</details>
+A checksum checks that your download matches the published file. An attestation verifies which workflow built it. Neither replaces platform signing or establishes that the software is safe.
 
 ### Windows
 
-1. Download **`James-…-windows-x64-setup.exe`**.
-2. Open it. If **Windows protected your PC** appears, choose **More info**, then
-   **Run anyway**.
-3. Choose **Install**. James installs for your account only; you won't be asked
-   for an administrator password.
-4. Open **James** from the Start menu.
-
-Prefer not to install anything? Download **`James-…-windows-x64-portable.exe`**
-instead and open it directly.
+1. Download and verify **`James-…-windows-x64-setup.exe`**.
+2. If your device allows it without a security override, open it and choose
+   **Install**. James installs for your account only.
+3. Open **James** from the Start menu. The verified portable package is an
+   alternative to installing, not a way around device policy.
 
 ### Mac
 
-1. Download **`James-…-macos-universal.zip`** and open it.
-2. Drag **James** into your **Applications** folder.
-3. Open James. When macOS says it could not verify James, choose **Done**.
-4. Open **System Settings → Privacy & Security**, scroll down, and choose
-   **Open Anyway** next to the message about James. Confirm, and James opens.
-   On macOS 14 and earlier you can instead Control-click James in Applications
-   and choose **Open**.
-
-You only need to do this once per version.
+1. Download and verify **`James-…-macos-universal.zip`**.
+2. Unzip it, drag **James** into **Applications**, and open it only if macOS
+   allows it without a security override.
 
 ### Linux
 
