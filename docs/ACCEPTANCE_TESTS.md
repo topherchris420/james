@@ -50,9 +50,9 @@ window manager, no GPU, no audio, driven with `xdotool`; see
 
 ## Preview.8 clean Windows install and Freefall handoff
 
-This run is **not yet recorded**. Use the x64 installer and checksum from the [candidate build](https://github.com/topherchris420/james/actions/runs/50284423154) on a disposable Windows profile or VM. Do not use personal windows, documents, credentials or conversation history.
+This run is **not yet recorded**. Use the x64 installer and checksum from the [public Preview 8 release](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8) on a disposable Windows profile or VM. Do not use personal windows, documents, credentials or conversation history.
 
-1. Verify the installer SHA-256 against the candidate checksum, install per user, and open James from the Start menu. Record installer warnings as they appear; verify the welcome screen and app version before continuing.
+1. Verify the installer SHA-256 against `SHA256SUMS.txt`. If it matches and Windows permits the install, install per user and open James from the Start menu. If a security warning or policy blocks progress, record **blocked by device protection** and leave later steps untested; do not override it. Otherwise, verify the welcome screen and app version before continuing.
 2. Finish first-run setup with a known local model. Send a test greeting and verify that it returns a reply. Also record whether James offered a useful next step before the model was connected.
 3. Follow [Freefall setup](FREEFALL.md#connect-once-for-this-conversation) with a local test session and a disposable task. **Read Freefall tasks** should show that task before anything is sent to the model. If testing a frame, use a harmless window, preview it, and verify the request review lists only the material you chose. A failed handoff is not a pass for this scenario.
 4. Stop capture in Freefall, forget the test connection in James, and uninstall within the disposable profile. Record what remained, whether the handoff passed, and the environment details listed above in [VALIDATION.md](VALIDATION.md). Never include the Freefall token or real screen contents.
@@ -62,7 +62,7 @@ This run is **not yet recorded**. Use the x64 installer and checksum from the [c
 ### 1. First-time user installs James
 
 1. On a clean account, download the package for the OS from the Releases page and check its SHA-256 against `SHA256SUMS.txt`.
-2. Install it the way the [getting started guide](GETTING_STARTED.md#1-install-james) says (including the unsigned-build warning on Windows and macOS).
+2. Install it the way the [getting started guide](GETTING_STARTED.md#1-install-james) says. If the device warns or blocks the package, stop and record **blocked by device protection**, not a pass.
 3. Open James from the Start menu, Applications, or the application menu.
 
 **Expected:** James opens at **Welcome to James**, step 1 of 5. No terminal was needed. On the development branch the profile folder contains an empty `profile.lock` on launch. Open another copy and check that it offers **Try again**. Close the first, retry in the second and confirm that it loads the latest settings.
