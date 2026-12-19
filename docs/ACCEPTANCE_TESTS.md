@@ -48,6 +48,15 @@ container) · ❌ Fail · ⛔ Blocked · ⬜ Not run.
 window manager, no GPU, no audio, driven with `xdotool`; see
 [VALIDATION.md](VALIDATION.md#end-user-release-session-2026-10-12).
 
+## Preview.8 clean Windows install and Freefall handoff
+
+This run is **not yet recorded**. Use the x64 installer and checksum from the [candidate build](https://github.com/topherchris420/james/actions/runs/50284423154) on a disposable Windows profile or VM. Do not use personal windows, documents, credentials or conversation history.
+
+1. Verify the installer SHA-256 against the candidate checksum, install per user, and open James from the Start menu. Record installer warnings as they appear; verify the welcome screen and app version before continuing.
+2. Finish first-run setup with a known local model. Send a test greeting and verify that it returns a reply. Also record whether James offered a useful next step before the model was connected.
+3. Follow [Freefall setup](FREEFALL.md#connect-once-for-this-conversation) with a local test session and a disposable task. **Read Freefall tasks** should show that task before anything is sent to the model. If testing a frame, use a harmless window, preview it, and verify the request review lists only the material you chose. A failed handoff is not a pass for this scenario.
+4. Stop capture in Freefall, forget the test connection in James, and uninstall within the disposable profile. Record what remained, whether the handoff passed, and the environment details listed above in [VALIDATION.md](VALIDATION.md). Never include the Freefall token or real screen contents.
+
 ## Scenarios
 
 ### 1. First-time user installs James

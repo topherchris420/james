@@ -35,6 +35,12 @@ Do not check off a gate on the strength of compilation or a fixture. The
 release workflow publishes only on an explicit `v*` tag after its jobs pass;
 neither this page nor a pushed branch creates a signed public release.
 
+## Preview.8 candidate
+
+[Preview.7](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7) remains the public download. The [preview.8 build from the merged source](https://github.com/topherchris420/james/actions/runs/50284423154) passed its desktop matrix, including the Windows installer payload smoke test. This verifies the installer on a hosted runner, not first launch or setup on a clean Windows desktop.
+
+Before promoting the candidate, record the [clean Windows install and Freefall handoff](ACCEPTANCE_TESTS.md#preview8-clean-windows-install-and-freefall-handoff). Keep the public link on preview.7 until the release decision is made; do not change the badge or claim a passed desktop acceptance run from CI alone.
+
 ## Release decision
 
 0.4.0 can be shared as a **developer preview** with its limitations stated
