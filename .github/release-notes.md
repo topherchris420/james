@@ -9,17 +9,20 @@ James needs a local model app on the same computer, such as [LM Studio](https://
 | Ubuntu 22.04 or newer, Debian 12 or newer, Linux Mint 21 or newer (64-bit) | **`james_@VERSION@_amd64.deb`** |
 | Other 64-bit Linux with glibc 2.35 or newer | `James-@VERSION@-linux-x86_64.tar.gz` |
 
-**These builds are not code-signed yet**, so your computer warns you the first time you open James:
-
-- **Windows:** when "Windows protected your PC" appears, choose **More info**, then **Run anyway**.
-- **macOS:** open the zip and drag **James** into Applications, then open it. When macOS says it could not verify James, choose **Done**, open **System Settings → Privacy & Security**, and choose **Open Anyway**.
-- **Linux:** open the `.deb` with your software installer, or run `sudo apt install ./james_@VERSION@_amd64.deb`. For the archive, extract it and run `./install.sh`.
+**Verify the download before opening it.** Windows packages are unsigned, and the Mac app is not notarized. If your device shows a security warning or blocks James, stop and leave its protections on. The Windows portable build follows the same rule.
 
 ### Check your download
 
-- Compare the file's SHA-256 checksum with `SHA256SUMS.txt` (on Windows: `Get-FileHash <file>`; on a Mac or Linux: `shasum -a 256 <file>`).
-- Every file also has a build-provenance attestation from this repository's release workflow. With the GitHub CLI: `gh attestation verify <file> --repo topherchris420/james`.
-- `release-metadata.json` records the commit, the workflow run and whether any file was code-signed.
+- Compare the file's SHA-256 with its line in `SHA256SUMS.txt` on this page. Use `Get-FileHash <file> -Algorithm SHA256` in Windows PowerShell or `shasum -a 256 <file>` on macOS or Linux. If the checksum differs, do not open the file.
+- To verify build provenance with the GitHub CLI, run `gh attestation verify <file> --repo topherchris420/james`. `release-metadata.json` records the build commit, workflow run and signing status.
+
+A checksum checks that your download matches the published file. An attestation verifies which workflow built it. Neither replaces platform signing or establishes that the software is safe.
+
+### Open only if your device allows it
+
+- **Windows:** run the verified installer, or use the verified portable package if you do not want to install.
+- **macOS:** unzip the verified download and drag **James** into Applications.
+- **Linux:** open the verified `.deb` with your software installer, or run `sudo apt install ./james_@VERSION@_amd64.deb`. For the archive, extract it and run `./install.sh`.
 
 James is MIT-licensed. Each package includes `THIRD-PARTY-NOTICES.txt` with the licenses of the open-source libraries built into it; for the portable Windows `.exe` it is `James-@VERSION@-windows-x64-third-party-notices.txt`.
 
