@@ -6,12 +6,12 @@
 
 **A desktop AI companion that runs on the model *you* choose,<br/>looks at what *you* share, and does only what *you* approve.**
 
-[![Developer preview](https://img.shields.io/badge/preview-0.4.0--preview.7-997dc7?style=flat-square)](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)
+[![Developer preview](https://img.shields.io/badge/preview-0.4.0--preview.8-997dc7?style=flat-square)](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8)
 [![MIT license](https://img.shields.io/badge/license-MIT-35343a?style=flat-square)](LICENSE)
 [![Core CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/ci.yml?branch=main&style=flat-square&label=core%20CI)](https://github.com/topherchris420/james/actions/workflows/ci.yml)
 [![Desktop CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/desktop.yml?branch=main&style=flat-square&label=desktop%20CI)](https://github.com/topherchris420/james/actions/workflows/desktop.yml)
 
-**[Download the current preview ↓](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)** &nbsp;·&nbsp; **[Set up in 3 steps →](#get-started)** &nbsp;·&nbsp; [See what it does](#meet-your-desktop-companion) &nbsp;·&nbsp; [Build from source](#build-from-source)
+**[Download the current preview ↓](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8)** &nbsp;·&nbsp; **[Set up in 3 steps →](#get-started)** &nbsp;·&nbsp; [See what it does](#meet-your-desktop-companion) &nbsp;·&nbsp; [Build from source](#build-from-source)
 
 Windows · macOS · Linux &nbsp;/&nbsp; Native Rust &nbsp;/&nbsp; No account. No telemetry. Free.
 
@@ -21,7 +21,7 @@ Windows · macOS · Linux &nbsp;/&nbsp; Native Rust &nbsp;/&nbsp; No account. No
 
 **Can you see a sound?** &nbsp; **[▶ Watch the film with sound](https://cdn.jsdelivr.net/gh/topherchris420/james@9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4)** · [Download MP4](https://github.com/topherchris420/james/raw/9e00b7ee1796940b8ce371169449f3b77501d51f/docs/assets/marketing/james-live.mp4) · [Visual transcript](docs/assets/marketing/README.md#can-you-see-a-sound) · 48.5 s · 1080p
 
-<sub>The silent preview shows James reading a button as its label changes. The full film opens with illustrated sand patterns and a scripted chat, then shows the <a href="docs/FREEFALL.md#live-guide">Freefall live guide</a> running in the development build. Freefall is not included in the preview.7 download. <a href="docs/FREEFALL.md#connect-once-for-this-conversation">See the separate Freefall setup</a>.</sub>
+<sub>The silent preview shows James reading a button as its label changes. The full film opens with illustrated sand patterns and a scripted chat, then shows the <a href="docs/FREEFALL.md#live-guide">Freefall live guide</a> running in the development build. Preview.8 includes the James side of live guidance; the Freefall companion and a compatible local vision model are separate installs. The film is not a test of the packaged setup. <a href="docs/FREEFALL.md#connect-once-for-this-conversation">See the separate Freefall setup</a>.</sub>
 
 </div>
 
@@ -44,7 +44,7 @@ You pick the brain. James brings the eyes, ears, and manners.
 <br/>
 
 > [!NOTE]
-> **James is a developer preview (v0.4.0‑preview.7).** It's young, it's honest about it, and it's improving fast. Some features are checked by automated tests only and haven't yet been used by a person on a physical Windows or macOS machine. [The fine print](#the-fine-print) spells out exactly what's been proven and what hasn't.
+> **James is a developer preview (v0.4.0‑preview.8).** It's young, it's honest about it, and it's improving fast. Some features are checked by automated tests only and haven't yet been used by a person on a physical Windows or macOS machine. [The fine print](#the-fine-print) spells out exactly what's been proven and what hasn't.
 
 <a id="03-first-operation"></a>
 
@@ -66,14 +66,14 @@ James doesn't ship with a model. That's on purpose: you choose which one to use,
 
 #### ① Download James
 
-Grab the package for your computer from **[v0.4.0‑preview.7](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)**.
+Grab the package for your computer from **[v0.4.0‑preview.8](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8)**.
 
 | Your computer | Download this |
 | --- | --- |
-| 🪟 Windows 10/11, x64 | `James-0.4.0-preview.7-windows-x64-setup.exe` or `…-portable.exe` |
-| 🍎 macOS 11+, Apple silicon or Intel | `James-0.4.0-preview.7-macos-universal.zip` |
-| 🐧 Ubuntu 22.04+, Debian 12+, Mint 21+, x64 | `james_0.4.0-preview.7_amd64.deb` |
-| 🐧 Other Linux x64, glibc 2.35+ | `James-0.4.0-preview.7-linux-x86_64.tar.gz` |
+| 🪟 Windows 10/11, x64 | `James-0.4.0-preview.8-windows-x64-setup.exe` or `…-portable.exe` |
+| 🍎 macOS 11+, Apple silicon or Intel | `James-0.4.0-preview.8-macos-universal.zip` |
+| 🐧 Ubuntu 22.04+, Debian 12+, Mint 21+, x64 | `james_0.4.0-preview.8_amd64.deb` |
+| 🐧 Other Linux x64, glibc 2.35+ | `James-0.4.0-preview.8-linux-x86_64.tar.gz` |
 
 <details>
 <summary>Good to know before you install</summary>
@@ -349,11 +349,13 @@ We'd rather under-promise. Here's exactly where James stands.
 
 Instant actions and review-card cautions (preview.7) are checked by automated tests on the Windows CI runner but haven't yet been used by a person on a physical machine. Team automation depends on your model and isn't independently validated on real workflows. A green badge is a regression-check result, not a guarantee of model accuracy or everyday reliability. The dated readiness assessment is an earlier release baseline, not a new score for preview.7.
 
-[Release notes](CHANGELOG.md#040-preview7--2026-12-15) · [Validation ledger](docs/VALIDATION.md) · [Readiness assessment](docs/END_USER_READINESS.md) · [Platform matrix](docs/PLATFORM_SUPPORT.md) · [Acceptance scenarios](docs/ACCEPTANCE_TESTS.md)
+[Release notes](CHANGELOG.md#040-preview8--2026-12-18) · [Validation ledger](docs/VALIDATION.md) · [Readiness assessment](docs/END_USER_READINESS.md) · [Platform matrix](docs/PLATFORM_SUPPORT.md) · [Acceptance scenarios](docs/ACCEPTANCE_TESTS.md)
 
 <details>
 <summary>What's new in recent previews</summary>
 <br/>
+
+**preview.8** — Compare two documents locally, find passages in saved conversations, and review the exact material before sending. Freefall live guidance is available with separate setup. [Changelog](CHANGELOG.md#040-preview8--2026-12-18).
 
 **preview.7** — **Instant actions**: type or dictate "press enter", `type "hello"` or "click at 640, 400" and James reads it itself, with no model, then shows it for review. **Plain-language cautions** on the review card before a send, a payment, a terminal command or a sign-in, with an extra tick required for anything dangerous. A model can no longer propose typing a destructive shell command, and an unreadable saved session is kept instead of overwritten. Windows only for input. [Changelog](CHANGELOG.md#040-preview7--2026-12-15).
 
@@ -439,7 +441,7 @@ The most useful contributions make a claim easier to check: a physical-device in
 
 ### Your model. Your context. Your call.
 
-**[Download James](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7)**
+**[Download James](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8)**
 
 Made with care by [Vers3Dynamics](https://vers3dynamics.com/). Free to explore. [MIT licensed](LICENSE). 🐙
 
