@@ -79,7 +79,7 @@ Grab the package for your computer from **[v0.4.0‑preview.8](https://github.co
 <summary>Good to know before you install</summary>
 <br/>
 
-Windows and macOS downloads are unsigned, so your system may ask you to confirm. Check `SHA256SUMS.txt` and the build-provenance attestations on the release page — they verify integrity and build origin, not software safety. **Windows ARM has no native package** yet; an [earlier x64 build was tried under emulation](docs/VALIDATION.md#windows-arm64-desktop-rehearsal-2026-12-01). [Installation details](docs/INSTALLER.md) · [Platform support](docs/PLATFORM_SUPPORT.md).
+Verify your download against `SHA256SUMS.txt` before opening it. Windows packages are unsigned, and the Mac app is not notarized. If your device warns or blocks James, stop and leave its protections on. Build attestations verify origin, not software safety. **Windows ARM has no native package** yet; an [earlier x64 build was tried under emulation](docs/VALIDATION.md#windows-arm64-desktop-rehearsal-2026-12-01). [Installation details](docs/INSTALLER.md) · [Platform support](docs/PLATFORM_SUPPORT.md).
 
 </details>
 
