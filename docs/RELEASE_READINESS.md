@@ -37,9 +37,9 @@ neither this page nor a pushed branch creates a signed public release.
 
 ## Preview.8 candidate
 
-[Preview.7](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.7) remains the public download. The [preview.8 build from the merged source](https://github.com/topherchris420/james/actions/runs/50284423154) passed its desktop matrix, including the Windows installer payload smoke test. This verifies the installer on a hosted runner, not first launch or setup on a clean Windows desktop.
+[Preview.8](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8) is available as a developer prerelease. The [release workflow](https://github.com/topherchris420/james/actions/runs/50488415417) builds and verifies the downloadable packages. The Windows installer payload smoke test runs on a hosted runner, not a clean physical Windows desktop.
 
-Before promoting the candidate, record the [clean Windows install and Freefall handoff](ACCEPTANCE_TESTS.md#preview8-clean-windows-install-and-freefall-handoff). Keep the public link on preview.7 until the release decision is made; do not change the badge or claim a passed desktop acceptance run from CI alone.
+Before calling James a broad public beta, record the [clean Windows install and Freefall handoff](ACCEPTANCE_TESTS.md#preview8-clean-windows-install-and-freefall-handoff) and the other real-hardware acceptance checks. The download is not evidence that those checks passed.
 
 ## Release decision
 
