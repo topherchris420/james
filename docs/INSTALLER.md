@@ -16,7 +16,7 @@ No package includes a model app, model weights, speech models or the R.A.I.N. La
 
 ## Windows installer
 
-The installer is per-user: run `James-<version>-windows-x64-setup.exe`, choose **Install**, then open James from the Start menu. There is no administrator prompt, and an optional desktop shortcut is offered. Builds are unsigned unless a maintainer configures a certificate (see [Signing](#signing)), so Windows SmartScreen warns on first launch.
+The installer is per-user: run `James-<version>-windows-x64-setup.exe`, choose **Install**, then open James from the Start menu. There is no administrator prompt, and an optional desktop shortcut is offered. Builds are unsigned unless a maintainer configures a certificate (see [Signing](#signing)). Verify the download before opening it. If SmartScreen or device policy warns or blocks the installer or portable build, stop and leave protections on.
 
 The MSVC x64 build statically links the C runtime through `.cargo/config.toml`. CI checks the executable's imported DLLs before packaging so a separately installed Visual C++ redistributable is not required. Do not override the configured Rust flags when producing the distribution.
 
@@ -75,9 +75,9 @@ signature and both architectures, runs `james --version`, and zips the app with
 An app bundle matters on macOS: Screen Recording and Microphone permissions are
 granted to `James` rather than to Terminal, and the microphone prompt needs the
 usage description. Without a Developer ID the bundle is signed ad hoc and not
-notarized, so Gatekeeper blocks the first launch until the person chooses
-**Open Anyway**, and because an ad-hoc signature changes with every build, macOS
-may ask for Screen Recording and Microphone permission again after an update.
+notarized. If Gatekeeper or device policy warns or blocks James, stop and leave
+protections on. Because an ad-hoc signature changes with every build, macOS may
+ask for Screen Recording and Microphone permission again after an update.
 With a Developer ID the app is signed with the hardened runtime and the single
 entitlement in [`installer/macos/James.entitlements`](../installer/macos/James.entitlements)
 (microphone input), and can be notarized; see [Signing](#signing).
@@ -162,8 +162,7 @@ Anyone can check that a file is the one the release workflow built:
   Signatures**; on a Mac, `spctl --assess --verbose /Applications/James.app`
   reports "Notarized Developer ID" for a notarized app.
 
-A checksum or attestation shows the file is unchanged since the workflow built
-it; it does not make an unsigned build trusted by Windows or macOS.
+A checksum checks that your download matches the published file. An attestation verifies which workflow built it. Neither replaces platform signing or establishes that the software is safe.
 
 ## Signing
 
