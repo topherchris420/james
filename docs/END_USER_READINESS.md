@@ -177,7 +177,7 @@ procedure.
 2. **LM Studio** (1.5, 1.6, 2.1, 6.3): scenarios 3-6 and 12 with LM Studio, including a model that is listed but not loaded.
 3. **Screen readers** (4.3): scenario 18 with NVDA, VoiceOver and Orca; file each problem.
 4. **People** (1.8, 4.6, 7.4): scenario 17 with at least five people who have never used a local model, on their own computers.
-5. **Signing** (1.7, 3.8): add an Authenticode certificate and a Developer ID as repository secrets (see [INSTALLER.md](INSTALLER.md#signing)), push a tag, and verify the release's attestations and `release-metadata.json`.
+5. **Signing** (1.7, 3.8): sign Windows releases through the free SignPath Foundation route once the project is accepted, or another route in [INSTALLER.md](INSTALLER.md#signing), under the [code signing policy](CODE_SIGNING_POLICY.md); push a tag, and verify the release's signatures, attestations and `release-metadata.json`. The Mac app stays unnotarized without a paid Apple Developer ID.
 6. **Security review** (3.7): an independent review of `james-loopback`, the review and input path, the intent record and the Windows helpers.
 7. **Soak and power events** (2.8): a two-hour session with sleep/resume and a model swap in the middle.
 

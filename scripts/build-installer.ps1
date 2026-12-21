@@ -101,7 +101,9 @@ try {
     $noticesChecksum = (Get-FileHash -LiteralPath $notices -Algorithm SHA256).Hash.ToLowerInvariant()
     "$noticesChecksum  $([System.IO.Path]::GetFileName($notices))" |
         Set-Content -LiteralPath "$notices.sha256" -Encoding ascii
-    & $IsccPath "/DAppVersion=$version" "/DSourceRoot=$sourceRoot" "/DAppBinary=$binary" "/DOutputPath=$outputPath" "/DNotices=$notices" (Join-Path $sourceRoot 'installer\james.iss')
+    # Windows version resources need four numbers; drop any prerelease suffix.
+    $numericVersion = (($version -split '[-+]')[0]) + '.0'
+    & $IsccPath "/DAppVersion=$version" "/DAppNumericVersion=$numericVersion" "/DSourceRoot=$sourceRoot" "/DAppBinary=$binary" "/DOutputPath=$outputPath" "/DNotices=$notices" (Join-Path $sourceRoot 'installer\james.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
     $installerPath = Join-Path $outputPath "James-$version-windows-x64-setup.exe"
     if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) { throw 'Installer output missing.' }

@@ -349,7 +349,7 @@ We'd rather under-promise. Here's exactly where James stands.
 
 Instant actions and review-card cautions (preview.7) are checked by automated tests on the Windows CI runner but haven't yet been used by a person on a physical machine. Team automation depends on your model and isn't independently validated on real workflows. A green badge is a regression-check result, not a guarantee of model accuracy or everyday reliability. The dated readiness assessment is an earlier release baseline, not a new score for preview.7.
 
-[Release notes](CHANGELOG.md#040-preview8--2026-12-18) · [Validation ledger](docs/VALIDATION.md) · [Readiness assessment](docs/END_USER_READINESS.md) · [Platform matrix](docs/PLATFORM_SUPPORT.md) · [Acceptance scenarios](docs/ACCEPTANCE_TESTS.md)
+[Release notes](CHANGELOG.md#040-preview8--2026-12-18) · [Validation ledger](docs/VALIDATION.md) · [Readiness assessment](docs/END_USER_READINESS.md) · [Platform matrix](docs/PLATFORM_SUPPORT.md) · [Acceptance scenarios](docs/ACCEPTANCE_TESTS.md) · [Code signing policy](docs/CODE_SIGNING_POLICY.md)
 
 <details>
 <summary>What's new in recent previews</summary>

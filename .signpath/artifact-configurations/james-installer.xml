@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "james-installer": the per-user Inno Setup
+  installer, uploaded alone as a GitHub artifact (a zip). Its james.exe was
+  signed in an earlier request; this one signs only the setup file.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="James-*-windows-x64-setup.exe" product-name="James">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

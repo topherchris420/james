@@ -16,7 +16,7 @@ No package includes a model app, model weights, speech models or the R.A.I.N. La
 
 ## Windows installer
 
-The installer is per-user: run `James-<version>-windows-x64-setup.exe`, choose **Install**, then open James from the Start menu. There is no administrator prompt, and an optional desktop shortcut is offered. Builds are unsigned unless a maintainer configures a certificate (see [Signing](#signing)). Verify the download before opening it. If SmartScreen or device policy warns or blocks the installer or portable build, stop and leave protections on.
+The installer is per-user: run `James-<version>-windows-x64-setup.exe`, choose **Install**, then open James from the Start menu. There is no administrator prompt, and an optional desktop shortcut is offered. Builds are unsigned unless a maintainer configures signing (see [Signing](#signing)). `james.exe` and the installer carry Windows version information (product name James and the package version), which CI checks. Verify the download before opening it. If SmartScreen or device policy warns or blocks the installer or portable build, stop and leave protections on.
 
 The MSVC x64 build statically links the C runtime through `.cargo/config.toml`. CI checks the executable's imported DLLs before packaging so a separately installed Visual C++ redistributable is not required. Do not override the configured Rust flags when producing the distribution.
 
@@ -126,7 +126,7 @@ The **James desktop** GitHub Actions workflow builds every package after the Win
 Pushing an explicit `v<version>` tag runs the release job, which:
 
 1. verifies every package's checksum and collects them in `SHA256SUMS.txt`;
-2. writes `release-metadata.json`: the tag, commit, workflow and run, every file with its SHA-256, and whether the Windows files were Authenticode-signed and the Mac app Developer ID-signed and notarized;
+2. writes `release-metadata.json`: the tag, commit, workflow and run, every file with its SHA-256, and whether the Windows files were Authenticode-signed (and through which service) and the Mac app Developer ID-signed and notarized;
 3. creates a [build-provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations) for every package, signed through GitHub's OIDC identity for this workflow;
 4. publishes a GitHub release with the packages, `SHA256SUMS.txt` and `release-metadata.json`. The notes start with [`.github/release-notes.md`](../.github/release-notes.md) (which file to download, first-launch warnings, how to check a download), followed by GitHub's generated change list. Tags containing `-` are marked as prereleases.
 
@@ -159,17 +159,80 @@ Anyone can check that a file is the one the release workflow built:
   file was built by this repository's workflow, and shows the commit and run.
 - **Signing.** `release-metadata.json` says whether that release was signed.
   On Windows, a signed file shows a publisher under **Properties → Digital
-  Signatures**; on a Mac, `spctl --assess --verbose /Applications/James.app`
+  Signatures** (for SignPath-signed releases, "SignPath Foundation"), and
+  `Get-AuthenticodeSignature <file>` in PowerShell reports `Valid`; on a Mac, `spctl --assess --verbose /Applications/James.app`
   reports "Notarized Developer ID" for a notarized app.
 
-A checksum checks that your download matches the published file. An attestation verifies which workflow built it. Neither replaces platform signing or establishes that the software is safe.
+A checksum checks that your download matches the published file. An attestation verifies which workflow built it. Neither replaces platform signing or establishes that the software is safe. A signature names who published a file; it does not establish that the software is safe either, and Windows may still warn about a newly signed app until it builds reputation.
 
 ## Signing
 
-James releases are **unsigned**: no certificate has been configured, and
+James releases are **unsigned** so far: no signing has been configured, and
 nothing in the repository pretends otherwise. The workflow signs only when a
-maintainer adds real credentials as GitHub Actions secrets. A configured step
-that fails stops the build, so a package is never published half-signed.
+maintainer configures a real signing service. A configured step that fails
+stops the build, so a package is never published half-signed, and
+`release-metadata.json` and the release notes say exactly what was signed.
+
+The intended route costs nothing: Windows releases signed by the
+[SignPath Foundation](https://signpath.org), which signs open-source projects
+for free, under the [code signing policy](CODE_SIGNING_POLICY.md). The Mac
+app stays ad-hoc signed and not notarized, because Apple's Developer ID
+requires a paid Apple Developer Program membership. The Azure, certificate
+file and Developer ID routes below remain for a maintainer who has them.
+
+### Windows with the SignPath Foundation
+
+The `sign-windows` job runs only when the repository variable
+`WINDOWS_SIGNING` is `signpath`, and only for a `v*` tag, the release branch
+that creates a tag, or a manual run on a `release/v*` branch (a rehearsal
+that publishes nothing). Pull requests and ordinary pushes never reach it. It
+runs in the `windows-signing` environment, which holds the SignPath API token
+and requires the maintainer's approval. The job:
+
+1. builds `james.exe` and checks its version information;
+2. uploads it as a workflow artifact and asks SignPath to sign it with the
+   artifact configuration `james-exe`
+   ([`.signpath/artifact-configurations`](../.signpath/artifact-configurations));
+   SignPath checks with GitHub that the artifact came from this repository's
+   workflow on a GitHub-hosted runner, and waits for the maintainer to approve
+   the request;
+3. verifies the returned signature and timestamp (`scripts/check-signature.ps1`),
+   builds the installer and the portable copy around the signed executable,
+   and sends the installer for a second approved request (`james-installer`);
+4. refreshes the checksums, smoke-tests the signed installer and uploads
+   `Signed-James-Windows-x64`, which the release job publishes in place of
+   the unsigned Windows files. If signing is turned on and this job fails or
+   is skipped, no release is published.
+
+The uninstaller that Inno Setup writes at install time (`unins000.exe`) is not
+signed by this route.
+
+| Setting | Where | Value |
+| --- | --- | --- |
+| `WINDOWS_SIGNING` | Repository variable | `signpath` turns the job on |
+| `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` | `windows-signing` environment variables | From the SignPath project (`release-signing` for releases, `test-signing` for a rehearsal) |
+| `SIGNPATH_API_TOKEN` | `windows-signing` environment secret | A SignPath CI user's token, submitter only |
+
+To set it up, in this order and only with the maintainer's approval at each step:
+
+1. Apply at [signpath.org/apply](https://signpath.org/apply). The project must
+   meet the [Foundation's terms](https://signpath.org/terms): OSI licence, no
+   proprietary components, published releases, multi-factor sign-in on GitHub
+   and SignPath for everyone in the [policy's roles](CODE_SIGNING_POLICY.md),
+   and that policy linked from the project home page.
+2. Once accepted, create the artifact configurations `james-exe` and
+   `james-installer` from the files in `.signpath/artifact-configurations`,
+   and a CI user that may only submit requests.
+3. Create the `windows-signing` environment: required reviewer the maintainer,
+   deployment branches and tags limited to `v*` tags and `release/v*`
+   branches. Add the variables and the secret above. SignPath has no
+   short-lived (OIDC) sign-in, so the token is a long-lived secret; keep it
+   only in this environment and revoke it in SignPath if it may have leaked.
+4. Set `WINDOWS_SIGNING` to `signpath`, run the workflow manually on a
+   `release/v*` branch with the `test-signing` policy, and check the
+   rehearsal with the steps in [Verification](#verification-before-distributing-a-release).
+
+### Other signing routes
 
 | Secret | Used for |
 | --- | --- |
@@ -215,8 +278,8 @@ current terms.
 1. In the Azure portal, register the `Microsoft.CodeSigning` resource
    provider, create an Artifact Signing account and note its region's
    endpoint, give yourself the **Artifact Signing Identity Verifier** role,
-   and request a public identity validation; Microsoft says it takes 1 to 20
-   business days. An individual's Azure billing account must be of type
+   and request a public identity validation; Microsoft's quickstart says it
+   takes 1 to 30 business days. An individual's Azure billing account must be of type
    Individual, with the legal name and address on the ID used. Then create a
    **Public Trust** certificate profile from that validation.
 2. Create an app registration and a client secret for it, and give it the
@@ -226,13 +289,27 @@ current terms.
 4. Push any commit: the James desktop workflow now signs the Windows installer
    artifact, so the setup can be checked before a release.
 
-After adding certificates, push a test tag on a fork or a prerelease tag, check
-that `release-metadata.json` reports what you expect, and verify the signatures
-on a real Windows PC and Mac. Then update the "not code-signed" paragraph in
-`.github/release-notes.md` and the signing rows in
+After configuring any route, rehearse first (a manual run on a `release/v*`
+branch, or a prerelease tag on a fork), check that `release-metadata.json`
+reports what you expect, and verify the signatures on a real Windows PC and
+Mac:
+
+- `signtool verify /pa /v <file>` or `Get-AuthenticodeSignature <file>` shows
+  `Valid`, the expected publisher and a timestamp, for the installer, the
+  portable `.exe` and the installed `james.exe`;
+- the file's **Properties → Details** shows product James and the release
+  version;
+- on a clean Windows PC, note what SmartScreen and Smart App Control show
+  for the signed installer: a newly signed app can still be reported as
+  unrecognized;
+- `gh attestation verify <file> --repo topherchris420/james` and the
+  checksums in `SHA256SUMS.txt` match the signed files.
+
+The release notes state the signing status from `release-metadata.json`
+automatically. After a signed release is verified, update the signing rows in
 [END_USER_READINESS.md](END_USER_READINESS.md) and
-[PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md). Never commit a certificate, key or
-password.
+[PLATFORM_SUPPORT.md](PLATFORM_SUPPORT.md). Signing does not change James's
+developer-preview status. Never commit a certificate, key, token or password.
 
 ## Verification before distributing a release
 

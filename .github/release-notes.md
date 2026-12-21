@@ -9,7 +9,7 @@ James needs a local model app on the same computer, such as [LM Studio](https://
 | Ubuntu 22.04 or newer, Debian 12 or newer, Linux Mint 21 or newer (64-bit) | **`james_@VERSION@_amd64.deb`** |
 | Other 64-bit Linux with glibc 2.35 or newer | `James-@VERSION@-linux-x86_64.tar.gz` |
 
-**Verify the download before opening it.** Windows packages are unsigned, and the Mac app is not notarized. If your device shows a security warning or blocks James, stop and leave its protections on. The Windows portable build follows the same rule.
+**Verify the download before opening it.** @SIGNING_STATUS@ If your device shows a security warning or blocks James, stop and leave its protections on. The Windows portable build follows the same rule.
 
 ### Check your download
 
