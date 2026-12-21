@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration "james-exe": the workflow uploads james.exe
+  alone as a GitHub artifact (a zip), and SignPath signs only that file, only
+  if its version information names the product James. Paste this into the
+  SignPath project; the workflow refers to it by its slug.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="james.exe" product-name="James">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

@@ -11,6 +11,17 @@ workflow described in [docs/INSTALLER.md](docs/INSTALLER.md). Versions before
 
 ## Unreleased
 
+- **Free Windows signing, ready to switch on.** Releases can be signed through
+  the SignPath Foundation, which signs open-source projects for free, in a
+  release-only job that needs the maintainer's approval for every request
+  ([docs/INSTALLER.md](docs/INSTALLER.md#windows-with-the-signpath-foundation),
+  [code signing policy](docs/CODE_SIGNING_POLICY.md)). It is off until the
+  project is accepted and configured; releases remain unsigned until then,
+  and the Mac app remains unnotarized. Release notes now state the signing
+  status recorded in `release-metadata.json`.
+- `james.exe` and the Windows installer now carry version information
+  (product James and the package version), checked in CI.
+
 ## 0.4.0-preview.8 — 2026-12-18
 
 This developer preview includes the James side of Freefall Live Guide. Freefall

@@ -21,6 +21,16 @@ AppName=James
 AppVersion={#AppVersion}
 AppPublisher=James contributors
 AppCopyright=MIT License, James contributors
+; Version details shown in the setup file's properties and checked by SignPath.
+VersionInfoCompany=James contributors
+VersionInfoDescription=James Setup
+VersionInfoProductName=James
+VersionInfoProductTextVersion={#AppVersion}
+VersionInfoTextVersion={#AppVersion}
+#ifdef AppNumericVersion
+VersionInfoVersion={#AppNumericVersion}
+VersionInfoProductVersion={#AppNumericVersion}
+#endif
 UninstallDisplayName=James
 AppPublisherURL=https://github.com/topherchris420/james
 AppSupportURL=https://github.com/topherchris420/james/issues
