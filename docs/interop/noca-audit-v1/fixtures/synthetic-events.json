@@ -1,0 +1,14 @@
+{
+  "events": [
+    {"seq": 101, "kind": "task", "data": {"message": "Synthetic local desk exercise. Not from NVIDIA or a live run."}},
+    {"seq": 103, "kind": "audit", "data": {"event": "model_request", "phase": "planner", "messages": ["SYNTHETIC_PRIVATE_PAYLOAD"]}},
+    {"seq": 104, "kind": "audit", "data": {"event": "model_response", "phase": "planner", "response": "SYNTHETIC_PRIVATE_PAYLOAD"}},
+    {"seq": 105, "kind": "audit", "data": {"event": "tool_started", "phase": "executor", "tool": "example_only", "arguments": {"token": "SYNTHETIC_PRIVATE_PAYLOAD"}}},
+    {"seq": 109, "kind": "audit", "data": {"event": "tool_finished", "phase": "executor", "result": "SYNTHETIC_PRIVATE_PAYLOAD"}},
+    {"seq": 111, "kind": "audit", "data": {"event": "tool_validation_error", "phase": "executor", "error": "SyntheticError"}},
+    {"seq": 112, "kind": "audit", "data": {"event": "model_error", "phase": "executor"}},
+    {"seq": 113, "kind": "audit", "data": {"event": "model_retry", "phase": "executor"}},
+    {"seq": 117, "kind": "audit", "data": {"event": "future_extension", "phase": "executor", "payload": "SYNTHETIC_PRIVATE_PAYLOAD"}},
+    {"seq": 120, "kind": "audit", "data": {"event": "tool_error", "phase": "executor", "error": "SyntheticError"}}
+  ]
+}

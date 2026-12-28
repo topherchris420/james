@@ -29,6 +29,8 @@ pub struct InteropState {
     pub reviewing: Option<ProposalDraft>,
     sending: Option<Receiver<Result<Receipt, String>>>,
     pub receipt: Option<Result<Receipt, String>>,
+    noca_page: String,
+    noca_summary: Option<Result<serde_json::Value, String>>,
 }
 
 impl InteropState {
@@ -151,6 +153,39 @@ pub fn ui(app: &mut JamesApp, ui: &mut egui::Ui) {
             }
         }
     }
+
+    ui.add_space(8.0);
+    ui.collapsing("NOCA audit receipt (offline)", |ui| {
+        ui.small("Paste one exported NOCA events JSON page, using only a disposable experiment you are authorized to inspect. Raw text stays in this panel's memory and is cleared after summarizing; the receipt retains only counts and hashes, not prompts, actions or results. It is not anonymous or proof of success.");
+        let label = ui.label("NOCA events JSON");
+        ui.add(egui::TextEdit::multiline(&mut state.noca_page)
+            .desired_rows(5)
+            .desired_width(f32::INFINITY)
+            .char_limit(james_lab::noca_audit::MAX_PAGE_BYTES))
+            .labelled_by(label.id);
+        ui.horizontal_wrapped(|ui| {
+            if ui.add_enabled(!state.noca_page.is_empty(), egui::Button::new("Summarize locally")).clicked() {
+                let raw = std::mem::take(&mut state.noca_page);
+                state.noca_summary = Some(james_lab::noca_audit::summarize(raw.as_bytes()).map_err(|e| e.0));
+            }
+            if ui.button("Clear receipt and input").clicked() {
+                state.noca_page.clear();
+                state.noca_summary = None;
+            }
+        });
+        match &state.noca_summary {
+            Some(Ok(receipt)) => {
+                let json = serde_json::to_string_pretty(receipt).unwrap_or_default();
+                ui.small("Page-only, unverified external receipt. Copy only after review; nothing is sent to the Lab, a model or NOCA.");
+                ui.add(egui::Label::new(json.clone()).wrap());
+                if ui.button("Copy count-only receipt").clicked() {
+                    ui.ctx().copy_text(json);
+                }
+            }
+            Some(Err(error)) => { ui.colored_label(ui.visuals().error_fg_color, error); }
+            None => {}
+        }
+    });
 
     ui.add_space(8.0);
     ui.label(RichText::new("Propose an experiment to the Lab").strong());
