@@ -6,7 +6,7 @@ install, connect to, schedule or control NOCA, OpenShell, any machine or model.
 
 [NVIDIA NOCA](https://github.com/NVIDIA/NOCA) is an Apache-2.0 toolkit for
 studying model-based computer use in isolated environments. The source format
-here is the JSON envelope returned by the NOCA Python agent's
+here is the inner event-page object within the NOCA Python agent's
 `events --after ... --limit ...` command, as documented in its
 [Audit traces guide](https://github.com/NVIDIA/NOCA/blob/0807956d52a0da2664259973ceb5d1e9122dd00f/agent/docs/guides/budgets-and-audit.md)
 and implemented in its
@@ -48,8 +48,15 @@ Only if an operator has separately configured NOCA in a disposable isolated
 workspace and approved its model, explicit task, permissions and total
 budget, export one event page using its documented local agent CLI. Do not
 enable blanket tool approval or connect the agent to a personal device.
-This bridge consumes that exported file as data; the operator chooses whether
-to review or share the resulting summary. It has no execution capability.
+The CLI prints an outer JSON object with `command`, `task_id`, `ok` and
+(`data` on success, `error` on failure). For an export with
+`command: "events"` and `ok: true`, extract only the `data` object
+(`{"events":[...]}`) to a local JSON file or paste that object in James.
+Do not import the entire CLI response or a failed response. The strict
+page parser intentionally rejects the outer envelope. The receipt's
+source byte count and SHA-256 describe the exact extracted page bytes,
+not the original CLI stdout. The operator chooses whether to review or
+share the summary. The bridge has no execution capability.
 
 NOCA audit pages can contain private text even when structured credentials are
 redacted. The raw input is limited to 1 MiB and 1,000 events. Only reported

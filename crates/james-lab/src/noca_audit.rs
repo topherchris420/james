@@ -1,4 +1,4 @@
-//! Offline, count-only import of a NOCA `noca-agent events` JSON page.
+//! Offline, count-only import of the `data` object from a NOCA events response.
 //! This is a research receipt, never a command, task approval or proof of success.
 //! No provider, subprocess, network, file, environment or model access.
 
@@ -120,6 +120,23 @@ mod tests {
         assert_eq!(result["counts"]["other_audit"], 1);
         assert!(!result.to_string().contains("SYNTHETIC_PRIVATE_PAYLOAD"));
         assert_eq!(result["authorizes_execution"], false);
+    }
+
+    #[test]
+    fn upstream_envelope_requires_explicit_data_extraction() {
+        let page: Value = serde_json::from_slice(PAGE).unwrap();
+        let envelope = json!({
+            "command": "events", "task_id": "SYNTHETIC-TASK", "ok": true, "data": page
+        });
+        assert!(summarize(envelope.to_string().as_bytes()).is_err());
+        let extracted = serde_json::to_vec(&envelope["data"]).unwrap();
+        let receipt = summarize(&extracted).unwrap();
+        let golden = summarize(PAGE).unwrap();
+        assert_eq!(receipt["counts"], golden["counts"]);
+        assert_eq!(receipt["source_bytes"], extracted.len());
+        assert_eq!(receipt["source_sha256"], canonical::sha256_hex(&extracted));
+        assert!(!receipt.to_string().contains("SYNTHETIC-TASK"));
+        assert_eq!(receipt["authorizes_execution"], false);
     }
 
     #[test]
