@@ -317,6 +317,8 @@ Connect James to a locally running [R.A.I.N. Lab](https://github.com/topherchris
 
 *New in preview.6:* when the Lab's operator enables its optional `agent-interop/v1` interface, paste the read token on the Lab page to load **sealed evidence** from completed experiments. James recomputes each record's SHA-256 under the [shared specification](docs/interop/agent-interop-v1/README.md) and shows the claims, runs, challenges, limits and provenance; a record that doesn't match is refused. With a separate proposal token you can send one proposal after reviewing its exact text and digest; the Lab only queues it for its operator and authorizes nothing. Tokens are never saved. [Interop details](docs/LAB.md#optional-evidence-interface-agent-interopv1).
 
+**Experimental in development builds:** the [NOCA audit receipt](docs/interop/noca-audit-v1/README.md) turns an explicitly supplied event export into a count-only, unverified receipt for the Lab. It does not enable live remote computer control.
+
 An optional [Shepherd wallboard](docs/SHEPHERD.md) shows activity from a self-hosted local coding-agent hub. James reads the feed; it doesn't start agents or grant them control. Agent messages remain unverified assertions, and live-hub validation is pending.
 
 Picking up a **Freefall** task *(development build)*: read a local Freefall task and its notes, inspect an optional screen image, choose what to attach, and ask James to cite the notes. [Connect Freefall](docs/FREEFALL.md).

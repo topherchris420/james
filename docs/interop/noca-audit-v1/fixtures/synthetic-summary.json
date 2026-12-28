@@ -1,0 +1,25 @@
+{
+  "schema": "rain-noca-audit-summary/v1",
+  "source_format": "noca-agent/events",
+  "parser_reference": "0807956d52a0da2664259973ceb5d1e9122dd00f",
+  "source_sha256": "233b6f016a1b3a3d977bcceb54982e7fe33d6c810146704d4ca7509896e6c8f4",
+  "source_bytes": 1265,
+  "event_count": 10,
+  "first_seq": 101,
+  "last_seq": 120,
+  "counts": {
+    "model_requests": 1,
+    "model_responses": 1,
+    "model_errors": 1,
+    "model_retries": 1,
+    "tools_started": 1,
+    "tools_finished": 1,
+    "tool_errors": 1,
+    "tool_validation_errors": 1,
+    "other_audit": 1,
+    "non_audit": 1
+  },
+  "coverage": "page-only-unverified",
+  "authorizes_execution": false,
+  "sha256": "425f0e6ccc93bc2b2df082926ff4b2221f05b835a690591ce0c22df220543f7c"
+}

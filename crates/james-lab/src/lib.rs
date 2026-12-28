@@ -18,6 +18,7 @@
 //! None of it is real-world evidence, and none of it is an instruction.
 
 pub mod interop;
+pub mod noca_audit;
 
 use james_loopback::{Client, Error as HttpError, Limits, Timeouts};
 use serde::Deserialize;
