@@ -4,12 +4,11 @@
 
 ### Intelligence. At your side.
 
-**A desktop AI companion that runs on the model *you* choose,<br/>looks at what *you* share, and does only what *you* approve.**
+**Chat with a model you choose. Show it only what you want to share. Review its next action before it happens.**
 
-[![Developer preview](https://img.shields.io/badge/preview-0.4.0--preview.8-997dc7?style=flat-square)](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8)
-[![MIT license](https://img.shields.io/badge/license-MIT-35343a?style=flat-square)](LICENSE)
-[![Core CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/ci.yml?branch=main&style=flat-square&label=core%20CI)](https://github.com/topherchris420/james/actions/workflows/ci.yml)
-[![Desktop CI](https://img.shields.io/github/actions/workflow/status/topherchris420/james/desktop.yml?branch=main&style=flat-square&label=desktop%20CI)](https://github.com/topherchris420/james/actions/workflows/desktop.yml)
+A desktop AI companion for conversations, documents, voice and screen guidance.
+
+[Developer preview 0.4.0-preview.8](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8) · [MIT license](LICENSE) · [Core CI](https://github.com/topherchris420/james/actions/workflows/ci.yml) · [Desktop CI](https://github.com/topherchris420/james/actions/workflows/desktop.yml)
 
 **[Download the current preview ↓](https://github.com/topherchris420/james/releases/tag/v0.4.0-preview.8)** &nbsp;·&nbsp; **[Set up in 3 steps →](#get-started)** &nbsp;·&nbsp; [See what it does](#meet-your-desktop-companion) &nbsp;·&nbsp; [Build from source](#build-from-source)
 
@@ -136,6 +135,8 @@ Choose **Find a running model** to skip the walkthrough, or **Use a different po
 ## Meet your desktop companion
 
 ### Small helper. Big range.
+
+**Showcases.** Start with a question: [What changed between these two documents?](docs/GETTING_STARTED.md#compare-two-documents) · [Can James guide me through this screen?](docs/FREEFALL.md#live-guide) · [What did the recorded tests establish?](docs/VALIDATION.md)
 
 <table>
 <tr>
